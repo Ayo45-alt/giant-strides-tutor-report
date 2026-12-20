@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Dashboard - Giant Strides Online School</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 60'><circle cx='14' cy='32' r='5' fill='%23F2A900' /><path d='M 26,50 A 29,29 0 0,1 84,50' fill='none' stroke='%231B4DF5' stroke-width='9' stroke-linecap='butt'/><line x1='41' y1='31' x2='69' y2='31' stroke='%231B4DF5' stroke-width='3'/><line x1='41' y1='37' x2='69' y2='37' stroke='%231B4DF5' stroke-width='3'/><line x1='41' y1='43' x2='69' y2='43' stroke='%231B4DF5' stroke-width='3'/><line x1='41' y1='49' x2='69' y2='49' stroke='%231B4DF5' stroke-width='3'/></svg>">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 60'><circle cx='14' cy='32' r='5' fill='%23F2A900' /><path d='M 25,50 A 30,30 0 0,1 85,50' fill='none' stroke='%231B4DF5' stroke-width='10' stroke-linecap='butt'/><rect x='41' y='31' width='30' height='4' fill='%231B4DF5'/><rect x='41' y='39' width='30' height='4' fill='%231B4DF5'/><rect x='41' y='47' width='30' height='4' fill='%231B4DF5'/></svg>">
   <!-- Load SheetJS for Excel Exports -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <!-- Load Lucide Icons for professional styling -->
@@ -16,18 +16,7 @@
   <!-- App Header -->
   <header class="no-print">
     <a href="index.html" class="logo-container">
-      <svg class="logo-svg" viewBox="0 0 100 60">
-        <circle cx="14" cy="32" r="5" fill="#F2A900" />
-        <path d="M 26,50 A 29,29 0 0,1 84,50" fill="none" stroke-width="9" stroke-linecap="butt"/>
-        <line x1="41" y1="31" x2="69" y2="31" stroke-width="3"/>
-        <line x1="41" y1="37" x2="69" y2="37" stroke-width="3"/>
-        <line x1="41" y1="43" x2="69" y2="43" stroke-width="3"/>
-        <line x1="41" y1="49" x2="69" y2="49" stroke-width="3"/>
-      </svg>
-      <div class="logo-text-group">
-        <span class="logo-text-main">Giant Strides</span>
-        <span class="logo-text-sub">Online School</span>
-      </div>
+      <img class="report-logo" src="giant-strides-logo.png" alt="Giant Strides Online School">
     </a>
     <div class="header-actions">
       <a href="index.html" class="nav-btn">Tutor Form</a>
@@ -39,18 +28,7 @@
   <div class="print-only-header">
     <div class="print-header-top" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--primary); padding-bottom: 1rem;">
       <div style="display: flex; align-items: center; gap: 0.75rem;">
-        <svg class="logo-svg" viewBox="0 0 100 60" style="width: 60px;">
-          <circle cx="14" cy="32" r="5" fill="#F2A900" />
-          <path d="M 26,50 A 29,29 0 0,1 84,50" fill="none" stroke-width="9" stroke-linecap="butt"/>
-          <line x1="41" y1="31" x2="69" y2="31" stroke-width="3"/>
-          <line x1="41" y1="37" x2="69" y2="37" stroke-width="3"/>
-          <line x1="41" y1="43" x2="69" y2="43" stroke-width="3"/>
-          <line x1="41" y1="49" x2="69" y2="49" stroke-width="3"/>
-        </svg>
-        <div class="logo-text-group">
-          <span class="logo-text-main" style="font-size: 1.3rem;">Giant Strides</span>
-          <span class="logo-text-sub" style="font-size: 0.85rem;">Online School</span>
-        </div>
+        <img class="report-logo" src="giant-strides-logo.png" alt="Giant Strides Online School" style="width: 90px;">
       </div>
       <div style="text-align: right;">
         <div style="font-weight: 700; color: var(--primary); font-size: 1.1rem;">TUTOR INVOICE VERIFICATION REPORT</div>
@@ -69,18 +47,6 @@
     <!-- 1. LOGIN CONTAINER -->
     <div class="login-container card" id="loginWrapper">
       <div class="login-header" style="display: flex; flex-direction: column; align-items: center; text-align: center;">
-        <svg class="logo-svg" viewBox="0 0 100 60" style="width: 85px; margin-bottom: 0.5rem;">
-          <circle cx="14" cy="32" r="5" fill="#F2A900" />
-          <path d="M 26,50 A 29,29 0 0,1 84,50" fill="none" stroke-width="9" stroke-linecap="butt"/>
-          <line x1="41" y1="31" x2="69" y2="31" stroke-width="3"/>
-          <line x1="41" y1="37" x2="69" y2="37" stroke-width="3"/>
-          <line x1="41" y1="43" x2="69" y2="43" stroke-width="3"/>
-          <line x1="41" y1="49" x2="69" y2="49" stroke-width="3"/>
-        </svg>
-        <div class="logo-text-group" style="margin-bottom: 1rem;">
-          <span class="logo-text-main" style="font-size: 1.4rem;">Giant Strides</span>
-          <span class="logo-text-sub" style="font-size: 0.9rem;">Online School</span>
-        </div>
         <h2 style="color: var(--primary); font-size: 1.4rem; font-weight: 700;">Admin Login</h2>
         <p style="color: var(--text-muted); font-size: 0.9rem;">Sign in to verify invoices & view reports</p>
       </div>
@@ -102,27 +68,47 @@
 
     <!-- 2. DASHBOARD MAIN GRID -->
     <div class="admin-grid" id="dashboardWrapper" style="display: none;">
+      <div class="sidebar-backdrop no-print" id="adminSidebarBackdrop"></div>
+      <div class="mobile-drawer-bar no-print">
+        <button type="button" class="mobile-drawer-toggle" id="adminDrawerToggle">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+            <path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5z"/>
+          </svg>
+          <span>Menu</span>
+        </button>
+        <span class="mobile-current-tab" id="adminCurrentTabLabel">Monthly Invoices</span>
+      </div>
       
       <!-- Admin Sidebar Panel -->
-      <aside class="admin-sidebar no-print">
+      <aside class="admin-sidebar no-print" id="adminSidebar">
+        <div class="sidebar-header">
+          <span>Admin Portal</span>
+          <button type="button" class="sidebar-close-btn" id="adminDrawerClose" aria-label="Close menu">&times;</button>
+        </div>
         <button class="sidebar-tab active" data-target="tabReports">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
             <path d="M12 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2zM4 1a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v1h-8V1zm8 2v2H4V3h8zM4 6h8v1H4V6zm0 2h8v1H4V8zm0 2h8v1H4v-1zm0 2h8v1H4v-1z"/>
           </svg>
-          Monthly Invoices
+          <span>Monthly Invoices</span>
         </button>
         <button class="sidebar-tab" data-target="tabAttendance">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
             <path d="M10.854 7.146a.5.5 0 0 1 0 .708l-3 3a.5.5 0 0 1-.708 0l-1.5-1.5a.5.5 0 1 1 .708-.708L7.5 9.793l2.646-2.647a.5.5 0 0 1 .708 0z"/>
             <path d="M3 0h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2zm0 1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H3z"/>
           </svg>
-          Submission Checklist
+          <span>Submission Checklist</span>
         </button>
         <button class="sidebar-tab" data-target="tabTutors">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
             <path d="M15 14s1 0 1-1-1-4-5-4-5 3-5 4 1 1 1 1h8zm-7.978-1A.261.261 0 0 1 7 12.996c.001-.264.167-1.03.76-1.72C8.312 10.629 9.282 10 11 10c1.717 0 2.687.63 3.24 1.276.593.69.758 1.457.76 1.72l-.008.002a.274.274 0 0 1-.014.002H7.022zM11 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm3-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM6.936 9.28a5.88 5.88 0 0 0-1.23-.247A7.35 7.35 0 0 0 5 9c-4 0-5 3-5 4 0 .667.333 1 1 1h4.216A2.238 2.238 0 0 1 5 13c0-1.01.377-2.042 1.09-2.904.243-.294.526-.569.846-.816zM4.92 7.561a2.4 2.4 0 1 1-1.2-4.59 2.4 2.4 0 0 1 1.2 4.59z"/>
           </svg>
-          Tutors Directory
+          <span>Tutors Directory</span>
+        </button>
+        <button class="sidebar-tab" data-target="tabStudents">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 1c-2.67 0-8 1.34-8 4v1h16v-1c0-2.66-5.33-4-8-4z"/>
+          </svg>
+          <span>Students &amp; Parents</span>
         </button>
       </aside>
 
@@ -152,6 +138,10 @@
               <div class="filter-actions">
                 <button id="searchBtn" class="btn btn-secondary">Search</button>
               </div>
+            </div>
+
+            <div class="monthly-overview-strip" id="monthlyOverviewStrip" style="display: none;">
+              <!-- Dynamically populated compact monthly stats -->
             </div>
 
             </div>
@@ -211,7 +201,10 @@
 
             <!-- Detailed class report table -->
             <div class="card" style="padding: 1.5rem 0 0 0; overflow: hidden;">
-              <h3 class="card-title" style="padding: 0 1.5rem 0.75rem 1.5rem;">Detailed Lesson Records</h3>
+              <div style="display: flex; justify-content: space-between; align-items: center; padding: 0 1.5rem 0.75rem 1.5rem; flex-wrap: wrap; gap: 0.5rem;">
+                <h3 class="card-title" style="margin-bottom: 0;">Detailed Lesson Records</h3>
+                <span id="duplicateNotice" class="tag tag-duplicate" style="display: none;"></span>
+              </div>
               <div class="table-responsive">
                 <table id="reportsTable">
                   <thead>
@@ -219,9 +212,11 @@
                       <th style="width: 105px;">Date</th>
                       <th>Student Name</th>
                       <th style="width: 135px;">Class Type</th>
+                      <th style="width: 105px;">Lesson Category</th>
                       <th>Subject / Skill</th>
                       <th>Topic Covered</th>
                       <th style="width: 110px; text-align: center;">Assignment</th>
+                      <th style="width: 120px;">Parent Email</th>
                       <th class="no-print" style="width: 75px; text-align: center;">Details</th>
                     </tr>
                   </thead>
@@ -270,15 +265,25 @@
         <!-- ======================================================== -->
         <div id="tabAttendance" class="tab-content no-print" style="display: none;">
           <div class="card">
-            <h3 class="card-title">Daily Submission Checklist</h3>
-            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">
-              Verify which tutors have submitted their class reports and who has missed submissions for a specific date.
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+              <h3 class="card-title" style="margin-bottom: 0;">Submission Checklist</h3>
+              <div style="display: flex; gap: 0.4rem;">
+                <button type="button" class="subtab-btn active" id="checklistModeDateBtn">By Date</button>
+                <button type="button" class="subtab-btn" id="checklistModeMonthBtn">By Month</button>
+              </div>
+            </div>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;" id="checklistSubtitle">
+              Verify which active tutors submitted class reports and who missed submissions for a specific date.
             </p>
             
             <div class="filter-bar" style="max-width: 450px;">
-              <div class="form-group">
+              <div class="form-group" id="checklistDateGroup">
                 <label for="attendanceDate">Select Class Date</label>
                 <input type="date" id="attendanceDate">
+              </div>
+              <div class="form-group" id="checklistMonthGroup" style="display: none;">
+                <label for="attendanceMonth">Select Month</label>
+                <input type="month" id="attendanceMonth">
               </div>
               <div class="filter-actions">
                 <button id="checkAttendanceBtn" class="btn btn-secondary">Check Date</button>
@@ -301,8 +306,13 @@
               <!-- Missing lists -->
               <div class="attendance-card">
                 <h4 class="attendance-title">
-                  No Submission Yet
-                  <span class="attendance-count danger" id="countMissing">0</span>
+                  <span>No Submission Yet</span>
+                  <span style="display: inline-flex; align-items: center; gap: 0.5rem;">
+                    <button type="button" id="downloadMissingBtn" class="btn btn-outline" style="width: auto; padding: 0.25rem 0.6rem; font-size: 0.78rem; display: none;">
+                      Download Excel
+                    </button>
+                    <span class="attendance-count danger" id="countMissing">0</span>
+                  </span>
                 </h4>
                 <ul class="attendance-list" id="listMissing">
                   <!-- Dynamically populated -->
@@ -367,8 +377,8 @@
                         <input type="text" id="newTutorName" required placeholder="e.g. Johnathan Davis">
                       </div>
                       <div class="form-group">
-                        <label for="newTutorEmail">Tutor Email Address</label>
-                        <input type="email" id="newTutorEmail" placeholder="e.g. tutor@gmail.com">
+                        <label for="newTutorEmail">Tutor Email Address <span class="required-dot">*</span></label>
+                        <input type="email" id="newTutorEmail" required placeholder="e.g. tutor@gmail.com">
                       </div>
                       <button type="submit" class="btn btn-secondary">
                         Register Tutor
@@ -423,6 +433,116 @@
           </div>
         </div>
 
+        <div id="tabStudents" class="tab-content no-print" style="display: none;">
+          <div class="card">
+            <h3 class="card-title">Student &amp; Guardian Directory</h3>
+            <p style="color: var(--text-muted); margin-bottom: 1.25rem;">
+              Manage the student names tutors can select and the single guardian email used for immediate report delivery. Guardian emails are not available to tutors.
+            </p>
+            <div class="tutor-mgmt-layout">
+              <div>
+                <input type="search" id="studentDirectorySearch" placeholder="Search students..." aria-label="Search students">
+                <div id="studentDirectoryList" class="tutor-list-wrapper" style="margin-top: 0.75rem;"></div>
+              </div>
+              <form id="studentDirectoryForm" style="background: #ffffff; padding: 1.25rem; border-radius: 8px; border: 1px solid var(--border);">
+                <input type="hidden" id="studentEditId">
+                <div class="form-group">
+                  <label for="directoryStudentName">Student full name</label>
+                  <input type="text" id="directoryStudentName" required maxlength="255">
+                </div>
+                <div class="form-group">
+                  <label for="directoryGuardianEmail">One guardian email</label>
+                  <input type="email" id="directoryGuardianEmail" required maxlength="320">
+                </div>
+                <label class="checkbox-container" style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem;">
+                  <input type="checkbox" id="directoryStudentActive" checked>
+                  <span>Student is active</span>
+                </label>
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                  <button type="submit" class="btn btn-secondary" id="saveStudentButton" style="width: auto;">Add student</button>
+                  <button type="button" class="btn btn-outline" id="cancelStudentEditButton" style="width: auto; display: none;">Cancel edit</button>
+                </div>
+                <p id="studentDirectoryStatus" role="status" style="margin-top: 0.75rem; color: var(--text-muted);"></p>
+              </form>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+              <h3 class="card-title" style="margin-bottom: 0;">Tutor-Student Assignments &amp; Cover</h3>
+              <label class="checkbox-container" style="display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.86rem; color: var(--text-muted); cursor: pointer;">
+                <input type="checkbox" id="showAssignmentHistoryToggle">
+                <span>Show past history</span>
+              </label>
+            </div>
+            <div id="pendingRequestsBanner" style="display: none; margin-bottom: 1.25rem; padding: 1rem; border-radius: 8px; background: #fffbeb; border: 1px solid #fcd34d;">
+              <div style="font-weight: 700; font-size: 0.92rem; color: #92400e; margin-bottom: 0.6rem;">
+                Pending Tutor Assignment Requests (<span id="pendingRequestsCount">0</span>)
+              </div>
+              <div id="pendingRequestsList" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+            </div>
+            <p style="color: var(--text-muted); margin-bottom: 1.25rem; font-size: 0.9rem;">
+              Tutors only see students currently assigned to them. Assigning a new Primary Tutor automatically archives the previous primary assignment with an end date; Temporary Cover allows another tutor to submit reports alongside or during leave.
+            </p>
+            <div class="tutor-mgmt-layout">
+              <div>
+                <input type="search" id="assignmentSearchInput" placeholder="Filter assignments by student or tutor..." aria-label="Filter assignments">
+                <div id="assignmentListContainer" class="tutor-list-wrapper" style="margin-top: 0.75rem;"></div>
+              </div>
+              <form id="assignTutorForm" style="background: #ffffff; padding: 1.25rem; border-radius: 8px; border: 1px solid var(--border);">
+                <div class="form-group">
+                  <label for="assignStudentSelect">Student</label>
+                  <select id="assignStudentSelect" required>
+                    <option value="" disabled selected>Select student...</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="assignTutorSelect">Tutor</label>
+                  <select id="assignTutorSelect" required>
+                    <option value="" disabled selected>Select active tutor...</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="assignTypeSelect">Assignment Type</label>
+                  <select id="assignTypeSelect" required>
+                    <option value="primary" selected>Primary Tutor</option>
+                    <option value="cover">Temporary Cover</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="assignNotesInput">Note (optional)</label>
+                  <input type="text" id="assignNotesInput" placeholder="e.g. Cover for 2 weeks or transfer">
+                </div>
+                <button type="submit" class="btn btn-secondary" id="assignTutorBtn" style="width: auto;">Assign Tutor</button>
+                <p id="assignmentFormStatus" role="status" style="margin-top: 0.75rem; color: var(--text-muted); font-size: 0.88rem;"></p>
+              </form>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top: 1.5rem;">
+            <h3 class="card-title">Bulk Import Students &amp; Guardians</h3>
+            <p style="color: var(--text-muted); margin-bottom: 1rem; font-size: 0.9rem;">
+              Upload an Excel/CSV file or paste rows (<code>Student Name, Guardian Email</code>). Every row is validated and checked for exact or similar existing names before saving — existing students are never silently merged or overwritten.
+            </p>
+            <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+              <input type="file" id="bulkStudentFileInput" accept=".xlsx,.xls,.csv,.tsv,.txt" style="max-width: 320px; font-size: 0.88rem;">
+              <button type="button" class="btn btn-outline" id="btnClearBulkStudents" style="width: auto; padding: 0.45rem 0.9rem;">Clear</button>
+            </div>
+            <div class="form-group">
+              <label for="bulkStudentInput">Or paste student &amp; guardian rows</label>
+              <textarea id="bulkStudentInput" rows="5" placeholder="Chinedu Okafor, parent.okafor@example.com&#10;Amaka Obi&#9;obi.family@example.com"></textarea>
+            </div>
+            <div id="bulkStudentPreviewContainer" style="display: none; margin-top: 1rem;">
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem;">
+                <strong id="bulkStudentSummary" style="font-size: 0.9rem;">0 ready to import</strong>
+                <button type="button" class="btn btn-secondary" id="btnImportBulkStudents" style="width: auto;">Import Valid New Students</button>
+              </div>
+              <div id="bulkStudentPreviewList" class="tutor-list-wrapper" style="max-height: 260px;"></div>
+            </div>
+            <p id="bulkStudentStatus" role="status" style="margin-top: 0.75rem; color: var(--text-muted); font-size: 0.88rem;"></p>
+          </div>
+        </div>
+
       </section>
     </div>
   </main>
@@ -438,6 +558,9 @@
           <div><strong>Student:</strong> <span id="detailStudent">-</span></div>
           <div><strong>Date:</strong> <span id="detailDate">-</span></div>
           <div><strong>Class Type:</strong> <span id="detailClassType">-</span></div>
+          <div><strong>Lesson Category:</strong> <span id="detailLessonCategory">-</span></div>
+          <div><strong>Parent Email:</strong> <span id="detailParentEmailStatus">-</span></div>
+          <div><strong>Tutor Copy:</strong> <span id="detailTutorCopyStatus">-</span></div>
           <div id="detailMakeupForGroup" style="display: none; grid-column: span 2; background: #FFF8E6; padding: 0.6rem 0.85rem; border-radius: 6px; border: 1px solid #FDE68A;">
             <strong style="color: #92400E;">Make-up For:</strong> <span id="detailMakeupFor" style="color: #B45309; font-weight: 600; margin-left: 0.25rem;">-</span>
           </div>
@@ -458,6 +581,11 @@
         <div style="margin-bottom: 1rem;">
           <h4 style="font-size: 0.95rem; color: var(--primary); margin-bottom: 0.25rem;">Other Feedback:</h4>
           <p id="detailFeedback" style="background-color: var(--bg-app); padding: 0.75rem; border-radius: 6px; font-size: 0.9rem; border: 1px solid var(--border); white-space: pre-line;">-</p>
+        </div>
+
+        <div id="detailAuditSection" style="display: none; margin-top: 1.25rem; border-top: 1px solid var(--border); padding-top: 1rem;">
+          <h4 style="font-size: 0.95rem; color: var(--primary); margin-bottom: 0.5rem;">Correction History</h4>
+          <div id="detailAuditList" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
         </div>
       </div>
 

@@ -12,8 +12,13 @@
 CREATE TABLE IF NOT EXISTS tutors (
     id SERIAL PRIMARY KEY,
     name VARCHAR(255) UNIQUE NOT NULL,
+    email VARCHAR(255),
+    status VARCHAR(20) DEFAULT 'active',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Migration for existing databases:
+ALTER TABLE tutors ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'active';
 
 -- 2. Create Reports Submission Table
 CREATE TABLE IF NOT EXISTS reports (

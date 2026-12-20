@@ -17,6 +17,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const filterTutor = document.getElementById('filterTutor');
   const filterMonth = document.getElementById('filterMonth');
   const searchBtn = document.getElementById('searchBtn');
+  const monthlyOverviewStrip = document.getElementById('monthlyOverviewStrip');
+  const duplicateNotice = document.getElementById('duplicateNotice');
   const reportOutputArea = document.getElementById('reportOutputArea');
   const reportsEmptyState = document.getElementById('reportsEmptyState');
   
@@ -43,7 +45,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Tab 2: Attendance elements
   const attendanceDate = document.getElementById('attendanceDate');
+  const attendanceMonth = document.getElementById('attendanceMonth');
+  const checklistModeDateBtn = document.getElementById('checklistModeDateBtn');
+  const checklistModeMonthBtn = document.getElementById('checklistModeMonthBtn');
+  const checklistDateGroup = document.getElementById('checklistDateGroup');
+  const checklistMonthGroup = document.getElementById('checklistMonthGroup');
+  const checklistSubtitle = document.getElementById('checklistSubtitle');
   const checkAttendanceBtn = document.getElementById('checkAttendanceBtn');
+  const downloadMissingBtn = document.getElementById('downloadMissingBtn');
   const attendanceResults = document.getElementById('attendanceResults');
   const countSubmitted = document.getElementById('countSubmitted');
   const countMissing = document.getElementById('countMissing');
@@ -64,6 +73,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const addTutorForm = document.getElementById('addTutorForm');
   const newTutorName = document.getElementById('newTutorName');
   const newTutorEmail = document.getElementById('newTutorEmail');
+  const studentDirectorySearch = document.getElementById('studentDirectorySearch');
+  const studentDirectoryList = document.getElementById('studentDirectoryList');
+  const studentDirectoryForm = document.getElementById('studentDirectoryForm');
+  const studentEditId = document.getElementById('studentEditId');
+  const directoryStudentName = document.getElementById('directoryStudentName');
+  const directoryGuardianEmail = document.getElementById('directoryGuardianEmail');
+  const directoryStudentActive = document.getElementById('directoryStudentActive');
+  const saveStudentButton = document.getElementById('saveStudentButton');
+  const cancelStudentEditButton = document.getElementById('cancelStudentEditButton');
+  const studentDirectoryStatus = document.getElementById('studentDirectoryStatus');
 
   const bulkTutorInput = document.getElementById('bulkTutorInput');
   const bulkPreviewContainer = document.getElementById('bulkPreviewContainer');
@@ -82,6 +101,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const detailStudent = document.getElementById('detailStudent');
   const detailDate = document.getElementById('detailDate');
   const detailClassType = document.getElementById('detailClassType');
+  const detailLessonCategory = document.getElementById('detailLessonCategory');
+  const detailParentEmailStatus = document.getElementById('detailParentEmailStatus');
+  const detailTutorCopyStatus = document.getElementById('detailTutorCopyStatus');
   const detailMakeupForGroup = document.getElementById('detailMakeupForGroup');
   const detailMakeupFor = document.getElementById('detailMakeupFor');
   const detailSubject = document.getElementById('detailSubject');
@@ -89,11 +111,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const detailAssignment = document.getElementById('detailAssignment');
   const detailObservation = document.getElementById('detailObservation');
   const detailFeedback = document.getElementById('detailFeedback');
+  const detailAuditSection = document.getElementById('detailAuditSection');
+  const detailAuditList = document.getElementById('detailAuditList');
 
   let currentFetchedReports = [];
   let currentTutorFilter = "";
   let currentMonthFilter = "";
   let existingTutorsList = [];
+  let checklistMode = 'date';
+  let supportsTutorStatus = true;
+  let lastMissingList = [];
+  let lastChecklistPeriodLabel = '';
+  let studentDirectoryRows = [];
 
   // -------------------------------------------------------------
   // AUTHENTICATION LOGIC (Supabase Auth Integration)
@@ -102,18 +131,25 @@ document.addEventListener('DOMContentLoaded', () => {
   async function checkAuth() {
     try {
       const { data: { user }, error } = await supabase.auth.getUser();
+      if (error && error.name !== 'AuthSessionMissingError') throw error;
       if (user) {
+        const { data: isAdmin, error: roleError } = await supabase.rpc('is_admin');
+        if (roleError) throw roleError;
+        if (!isAdmin) {
+          showLogin('This account does not have administrator access.');
+          return;
+        }
         showDashboard();
       } else {
         showLogin();
       }
     } catch (err) {
       console.error('Auth check failed:', err);
-      showLogin();
+      showLogin(err.message || 'Unable to verify administrator access.');
     }
   }
 
-  function showDashboard() {
+  async function showDashboard() {
     loginWrapper.style.display = 'none';
     dashboardWrapper.style.display = 'grid';
     logoutBtn.style.display = 'inline-block';
@@ -121,13 +157,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // Load initial directories
     loadTutorDropdowns();
     initializeDates();
-    loadTutorsDirectory();
+    await Promise.all([loadTutorsDirectory(), loadStudentsDirectory()]);
+    await Promise.all([loadAssignments(), loadAssignmentRequests()]);
+    loadMonthlyOverviewStrip(filterMonth.value);
   }
 
-  function showLogin() {
+  function showLogin(message) {
     loginWrapper.style.display = 'block';
     dashboardWrapper.style.display = 'none';
     logoutBtn.style.display = 'none';
+    if (message) {
+      loginErrorBanner.textContent = message;
+      loginErrorBanner.style.display = 'block';
+    }
   }
 
   // Handle Login submission via Supabase Email Auth
@@ -144,6 +186,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (error) {
         throw error;
       }
+
+      const { data: isAdmin, error: roleError } = await supabase.rpc('is_admin');
+      if (roleError) throw roleError;
+      if (!isAdmin) throw new Error('This account does not have administrator access.');
 
       showDashboard();
       adminLoginForm.reset();
@@ -164,12 +210,33 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // -------------------------------------------------------------
-  // SIDEBAR TABS NAVIGATION
+  // SIDEBAR TABS NAVIGATION + MOBILE DRAWER
   // -------------------------------------------------------------
+  const adminSidebar = document.getElementById('adminSidebar');
+  const adminSidebarBackdrop = document.getElementById('adminSidebarBackdrop');
+  const adminDrawerToggle = document.getElementById('adminDrawerToggle');
+  const adminDrawerClose = document.getElementById('adminDrawerClose');
+  const adminCurrentTabLabel = document.getElementById('adminCurrentTabLabel');
+
+  function closeAdminDrawer() {
+    if (adminSidebar) adminSidebar.classList.remove('open');
+    if (adminSidebarBackdrop) adminSidebarBackdrop.classList.remove('show');
+  }
+
+  function openAdminDrawer() {
+    if (adminSidebar) adminSidebar.classList.add('open');
+    if (adminSidebarBackdrop) adminSidebarBackdrop.classList.add('show');
+  }
+
+  if (adminDrawerToggle) adminDrawerToggle.addEventListener('click', openAdminDrawer);
+  if (adminDrawerClose) adminDrawerClose.addEventListener('click', closeAdminDrawer);
+  if (adminSidebarBackdrop) adminSidebarBackdrop.addEventListener('click', closeAdminDrawer);
+
   sidebarTabs.forEach(tab => {
     tab.addEventListener('click', () => {
       sidebarTabs.forEach(t => t.classList.remove('active'));
       tab.classList.add('active');
+      if (adminCurrentTabLabel) adminCurrentTabLabel.textContent = tab.textContent.trim();
 
       tabContents.forEach(content => {
         content.style.display = 'none';
@@ -180,6 +247,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const targetContent = document.getElementById(targetId);
       targetContent.style.display = 'block';
       targetContent.classList.add('active');
+      closeAdminDrawer();
     });
   });
 
@@ -191,11 +259,56 @@ document.addEventListener('DOMContentLoaded', () => {
     const currentMonthString = now.toISOString().slice(0, 7);
     filterMonth.value = currentMonthString;
     exportAllMonth.value = currentMonthString;
+    if (attendanceMonth) attendanceMonth.value = currentMonthString;
 
     const todayString = now.toISOString().split('T')[0];
     attendanceDate.value = todayString;
     attendanceDate.max = todayString;
   }
+
+  async function loadMonthlyOverviewStrip(month) {
+    if (!monthlyOverviewStrip || !month) return;
+    try {
+      const { data: rows, error } = await supabase
+        .from('reports')
+        .select('tutor_name, class_type')
+        .like('class_date', `${month}%`);
+
+      if (error) throw error;
+
+      const list = rows || [];
+      const activeTutors = new Set(list.map(r => r.tutor_name)).size;
+      let regular = 0;
+      let makeup = 0;
+      let extra = 0;
+      list.forEach(r => {
+        const type = r.class_type || 'Regular Class';
+        if (type === 'Make-up Class') makeup += 1;
+        else if (type === 'Extra/Assessment Class') extra += 1;
+        else regular += 1;
+      });
+
+      monthlyOverviewStrip.style.display = 'flex';
+      monthlyOverviewStrip.innerHTML = `
+        <div class="overview-group">
+          <span class="overview-month-label">${formatMonthLabel(month)}</span>
+          <span class="overview-pill"><strong>${list.length}</strong> Classes</span>
+          <span class="overview-pill"><strong>${activeTutors}</strong> Tutors</span>
+        </div>
+        <div class="overview-group">
+          <span class="overview-pill regular">Regular: <strong>${regular}</strong></span>
+          <span class="overview-pill makeup">Make-up: <strong>${makeup}</strong></span>
+          <span class="overview-pill extra">Extra: <strong>${extra}</strong></span>
+        </div>
+      `;
+    } catch (err) {
+      console.error('Monthly overview load failed:', err.message);
+    }
+  }
+
+  filterMonth.addEventListener('change', () => {
+    loadMonthlyOverviewStrip(filterMonth.value);
+  });
 
   // Fetch and populate tutor dropdown selections from Supabase
   async function loadTutorDropdowns() {
@@ -383,22 +496,42 @@ document.addEventListener('DOMContentLoaded', () => {
       studentTallyContainer.appendChild(tallyItem);
     });
 
-    // 3. Populate Main Detailed Table
+    // 3. Populate Main Detailed Table (with same-day duplicate detection)
+    const pairCounts = {};
+    reports.forEach(r => {
+      const key = `${(r.student_name || '').trim().toLowerCase()}|${r.class_date}`;
+      pairCounts[key] = (pairCounts[key] || 0) + 1;
+    });
+
+    let duplicateRowCount = 0;
     reportsTableBody.innerHTML = '';
     reports.forEach(report => {
       const row = document.createElement('tr');
+      const key = `${(report.student_name || '').trim().toLowerCase()}|${report.class_date}`;
+      const isDuplicate = pairCounts[key] > 1;
+      if (isDuplicate) {
+        row.classList.add('duplicate-row');
+        duplicateRowCount += 1;
+      }
+
       const tagClass = report.assignment_given === 'Yes' ? 'tag tag-yes' : 'tag tag-no';
+      const dupBadge = isDuplicate ? '<div style="margin-top: 0.25rem;"><span class="tag tag-duplicate" style="margin-left: 0;" title="Same student and date submitted multiple times">Duplicate Date</span></div>' : '';
       
       row.innerHTML = `
-        <td style="font-weight: 500;">${formatDateLabel(report.class_date)}</td>
-        <td style="font-weight: 600; color: var(--primary);">${escapeHTML(report.student_name)}</td>
-        <td>${renderClassTypeBadge(report.class_type, report.makeup_date, report.makeup_month)}</td>
-        <td>${escapeHTML(report.subject)}</td>
-        <td>${escapeHTML(report.topic)}</td>
-        <td style="text-align: center;">
+        <td data-label="Date" style="font-weight: 500;">${formatDateLabel(report.class_date)}</td>
+        <td data-label="Student" style="font-weight: 600; color: var(--primary);">${escapeHTML(report.student_name)}${dupBadge}</td>
+        <td data-label="Class Type">${renderClassTypeBadge(report.class_type, report.makeup_date, report.makeup_month)}</td>
+        <td data-label="Lesson Category">${escapeHTML(report.lesson_category || 'Individual')}</td>
+        <td data-label="Subject">${escapeHTML(report.subject)}</td>
+        <td data-label="Topic">${escapeHTML(report.topic)}</td>
+        <td data-label="Assignment" style="text-align: center;">
           <span class="${tagClass}">${report.assignment_given}</span>
         </td>
-        <td class="no-print" style="text-align: center;">
+        <td data-label="Parent Email">
+          <span class="tag ${report.parent_email_status === 'sent' ? 'tag-yes' : 'tag-no'}">${escapeHTML(report.parent_email_status || 'pending')}</span>
+          ${report.parent_email_status === 'failed' ? '<button type="button" class="btn-retry-parent-email btn btn-outline" style="width:auto;padding:0.25rem 0.45rem;font-size:0.72rem;margin-top:0.3rem;">Retry</button>' : ''}
+        </td>
+        <td data-label="Details" class="no-print" style="text-align: center;">
           <button class="btn btn-outline btn-view-report" style="width: auto; padding: 0.35rem 0.75rem; font-size: 0.85rem;" data-id="${report.id}">
             View
           </button>
@@ -408,9 +541,38 @@ document.addEventListener('DOMContentLoaded', () => {
       row.querySelector('.btn-view-report').addEventListener('click', () => {
         openDetailModal(report);
       });
+      const retryButton = row.querySelector('.btn-retry-parent-email');
+      if (retryButton) {
+        retryButton.addEventListener('click', async () => {
+          retryButton.disabled = true;
+          retryButton.textContent = 'Sending...';
+          const { error } = await supabase.functions.invoke('send-parent-report', {
+            body: { report_id: report.id, tutor_copy: false }
+          });
+          if (error) {
+            retryButton.disabled = false;
+            retryButton.textContent = 'Retry';
+            alert(`Parent email retry failed: ${error.message}`);
+            return;
+          }
+          report.parent_email_status = 'sent';
+          retryButton.parentElement.querySelector('.tag').textContent = 'sent';
+          retryButton.parentElement.querySelector('.tag').className = 'tag tag-yes';
+          retryButton.remove();
+        });
+      }
 
       reportsTableBody.appendChild(row);
     });
+
+    if (duplicateNotice) {
+      if (duplicateRowCount > 0) {
+        duplicateNotice.textContent = `${duplicateRowCount} potential duplicate entries (same student & date)`;
+        duplicateNotice.style.display = 'inline-block';
+      } else {
+        duplicateNotice.style.display = 'none';
+      }
+    }
 
     // 4. Update Print Header placeholders
     printTutorName.textContent = tutorName;
@@ -429,6 +591,12 @@ document.addEventListener('DOMContentLoaded', () => {
     
     const classType = report.class_type || 'Regular Class';
     detailClassType.textContent = classType;
+    detailLessonCategory.textContent = report.lesson_category || 'Individual';
+    detailParentEmailStatus.textContent = report.parent_email_status || 'pending';
+    if (detailTutorCopyStatus) {
+      const copyStatus = report.tutor_copy_status || (report.tutor_copy_requested ? 'pending' : 'not_requested');
+      detailTutorCopyStatus.textContent = copyStatus === 'not_requested' ? 'Not requested' : copyStatus;
+    }
     
     if (classType === 'Make-up Class' && (report.makeup_date || report.makeup_month)) {
       detailMakeupForGroup.style.display = 'block';
@@ -448,6 +616,38 @@ document.addEventListener('DOMContentLoaded', () => {
 
     detailObservation.textContent = report.learner_observation;
     detailFeedback.textContent = report.other_feedback || 'No extra feedback provided.';
+
+    if (detailAuditSection && detailAuditList) {
+      detailAuditSection.style.display = 'none';
+      detailAuditList.innerHTML = '';
+      supabase
+        .from('report_audit_log')
+        .select('edited_by_role, edited_by_name, reason, previous_values, new_values, created_at')
+        .eq('report_id', report.id)
+        .order('created_at', { ascending: false })
+        .then(({ data, error }) => {
+          if (error || !data || data.length === 0) return;
+          detailAuditSection.style.display = 'block';
+          detailAuditList.innerHTML = data.map(entry => {
+            const when = new Date(entry.created_at).toLocaleString('en-GB');
+            const prev = entry.previous_values || {};
+            const next = entry.new_values || {};
+            const changedFields = Object.keys(next).filter(k => String(prev[k] ?? '') !== String(next[k] ?? ''));
+            const diffs = changedFields.map(k =>
+              `<div style="font-size:0.8rem;"><strong>${escapeHTML(k)}:</strong> <span style="text-decoration:line-through;color:var(--danger);">${escapeHTML(String(prev[k] ?? '-'))}</span> → <span style="color:var(--success);font-weight:600;">${escapeHTML(String(next[k] ?? '-'))}</span></div>`
+            ).join('');
+            return `
+              <div style="background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:0.65rem 0.8rem;">
+                <div style="font-size:0.82rem;font-weight:600;color:var(--text-main);">
+                  ${escapeHTML(entry.edited_by_name)} (${escapeHTML(entry.edited_by_role)}) · <span style="color:var(--text-muted);font-weight:400;">${escapeHTML(when)}</span>
+                </div>
+                <div style="font-size:0.82rem;color:var(--text-muted);margin:0.2rem 0 0.35rem;">Reason: ${escapeHTML(entry.reason)}</div>
+                ${diffs || '<div style="font-size:0.8rem;color:var(--text-muted);">No field values changed.</div>'}
+              </div>
+            `;
+          }).join('');
+        });
+    }
 
     detailModalOverlay.classList.add('show');
   }
@@ -652,14 +852,37 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // -------------------------------------------------------------
-  // TAB 2: DAILY CHECKLIST SUBMISSIONS
+  // TAB 2: DAILY / MONTHLY CHECKLIST SUBMISSIONS
   // -------------------------------------------------------------
+  if (checklistModeDateBtn && checklistModeMonthBtn) {
+    checklistModeDateBtn.addEventListener('click', () => {
+      checklistMode = 'date';
+      checklistModeDateBtn.classList.add('active');
+      checklistModeMonthBtn.classList.remove('active');
+      checklistDateGroup.style.display = 'block';
+      checklistMonthGroup.style.display = 'none';
+      checkAttendanceBtn.textContent = 'Check Date';
+      checklistSubtitle.textContent = 'Verify which active tutors submitted class reports and who missed submissions for a specific date.';
+    });
+
+    checklistModeMonthBtn.addEventListener('click', () => {
+      checklistMode = 'month';
+      checklistModeMonthBtn.classList.add('active');
+      checklistModeDateBtn.classList.remove('active');
+      checklistDateGroup.style.display = 'none';
+      checklistMonthGroup.style.display = 'block';
+      checkAttendanceBtn.textContent = 'Check Month';
+      checklistSubtitle.textContent = 'Verify which active tutors have submitted at least once this month vs. those who have not submitted yet.';
+    });
+  }
+
   checkAttendanceBtn.addEventListener('click', loadChecklist);
 
   async function loadChecklist() {
-    const date = attendanceDate.value;
-    if (!date) {
-      alert('Please select a date.');
+    const isMonthMode = checklistMode === 'month';
+    const targetVal = isMonthMode ? attendanceMonth.value : attendanceDate.value;
+    if (!targetVal) {
+      alert(isMonthMode ? 'Please select a month.' : 'Please select a date.');
       return;
     }
 
@@ -667,31 +890,37 @@ document.addEventListener('DOMContentLoaded', () => {
       checkAttendanceBtn.disabled = true;
       checkAttendanceBtn.textContent = 'Checking...';
 
-      const { data: reports, error: reportsError } = await supabase
-        .from('reports')
-        .select('tutor_name')
-        .eq('class_date', date);
+      let reportsQuery = supabase.from('reports').select('tutor_name');
+      reportsQuery = isMonthMode
+        ? reportsQuery.like('class_date', `${targetVal}%`)
+        : reportsQuery.eq('class_date', targetVal);
 
+      const { data: reports, error: reportsError } = await reportsQuery;
       if (reportsError) throw reportsError;
       const submittedTutors = reports.map(r => r.tutor_name);
 
-      const { data: tutors, error: tutorsError } = await supabase
+      let tutorsQuery = await supabase
         .from('tutors')
-        .select('name')
+        .select(supportsTutorStatus ? 'name, status' : 'name')
         .order('name', { ascending: true });
 
-      if (tutorsError) throw tutorsError;
+      if (tutorsQuery.error && tutorsQuery.error.message && tutorsQuery.error.message.includes('status')) {
+        supportsTutorStatus = false;
+        tutorsQuery = await supabase.from('tutors').select('name').order('name', { ascending: true });
+      }
+      if (tutorsQuery.error) throw tutorsQuery.error;
 
+      const activeTutors = (tutorsQuery.data || []).filter(t => t.status !== 'inactive');
       const submittedSet = new Set(submittedTutors.map(name => name.toLowerCase()));
-      const submittedList = tutors.filter(t => submittedSet.has(t.name.toLowerCase())).map(t => t.name);
-      const notSubmittedList = tutors.filter(t => !submittedSet.has(t.name.toLowerCase())).map(t => t.name);
+      const submittedList = activeTutors.filter(t => submittedSet.has(t.name.toLowerCase())).map(t => t.name);
+      const notSubmittedList = activeTutors.filter(t => !submittedSet.has(t.name.toLowerCase())).map(t => t.name);
 
       attendanceResults.style.display = 'grid';
 
       listSubmitted.innerHTML = '';
       countSubmitted.textContent = submittedList.length;
       if (submittedList.length === 0) {
-        listSubmitted.innerHTML = '<li class="attendance-item text-muted">No reports submitted today.</li>';
+        listSubmitted.innerHTML = `<li class="attendance-item text-muted">${isMonthMode ? 'No reports submitted for this month.' : 'No reports submitted on this date.'}</li>`;
       } else {
         submittedList.forEach(tutor => {
           const li = document.createElement('li');
@@ -703,6 +932,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       listMissing.innerHTML = '';
       countMissing.textContent = notSubmittedList.length;
+      lastMissingList = notSubmittedList;
+      lastChecklistPeriodLabel = isMonthMode ? formatMonthLabel(targetVal) : formatDateLabel(targetVal);
+
+      if (downloadMissingBtn) {
+        downloadMissingBtn.style.display = notSubmittedList.length > 0 ? 'inline-block' : 'none';
+      }
+
       if (notSubmittedList.length === 0) {
         listMissing.innerHTML = '<li class="attendance-item text-muted">All active tutors have submitted reports.</li>';
       } else {
@@ -718,8 +954,26 @@ document.addEventListener('DOMContentLoaded', () => {
       alert(err.message);
     } finally {
       checkAttendanceBtn.disabled = false;
-      checkAttendanceBtn.textContent = 'Check Date';
+      checkAttendanceBtn.textContent = checklistMode === 'month' ? 'Check Month' : 'Check Date';
     }
+  }
+
+  if (downloadMissingBtn) {
+    downloadMissingBtn.addEventListener('click', () => {
+      if (!lastMissingList || lastMissingList.length === 0) return;
+      const rows = lastMissingList.map((name, idx) => ({
+        'S/N': idx + 1,
+        'Tutor Name': name,
+        'Period': lastChecklistPeriodLabel,
+        'Status': 'No Submission Yet'
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [{ wch: 6 }, { wch: 30 }, { wch: 20 }, { wch: 20 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Missing Submissions');
+      const safeLabel = (lastChecklistPeriodLabel || 'checklist').replace(/[^a-z0-9]+/gi, '_');
+      XLSX.writeFile(wb, `Missing_Submissions_${safeLabel}.xlsx`);
+    });
   }
 
   // -------------------------------------------------------------
@@ -955,20 +1209,79 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     tutors.forEach(tutor => {
+      const isInactive = tutor.status === 'inactive';
       const item = document.createElement('div');
       item.className = 'tutor-list-item';
       item.innerHTML = `
         <div style="display: flex; flex-direction: column; gap: 0.15rem;">
-          <span style="font-weight: 500; color: var(--text-main);">${escapeHTML(tutor.name)}</span>
+          <span style="font-weight: 500; color: ${isInactive ? 'var(--text-muted)' : 'var(--text-main)'};">${escapeHTML(tutor.name)}</span>
           ${tutor.email ? `<span style="font-size: 0.8rem; color: var(--text-muted);">${escapeHTML(tutor.email)}</span>` : '<span style="font-size: 0.75rem; color: #cbd5e0; font-style: italic;">No email</span>'}
         </div>
-        <button class="btn-delete" title="Delete Tutor" data-id="${tutor.id}" data-name="${escapeHTML(tutor.name)}">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-            <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
-            <path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/>
-          </svg>
-        </button>
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+          <button type="button" class="btn-edit-tutor-email btn btn-outline" data-id="${tutor.id}" data-email="${escapeHTML(tutor.email || '')}" style="width: auto; padding: 0.25rem 0.55rem; font-size: 0.75rem;">Email</button>
+          <button type="button" class="status-toggle-btn ${isInactive ? 'inactive' : 'active'}" title="Click to toggle Active/Inactive" data-id="${tutor.id}" data-status="${isInactive ? 'inactive' : 'active'}">
+            ${isInactive ? 'Inactive' : 'Active'}
+          </button>
+          <button class="btn-delete" title="Delete Tutor" data-id="${tutor.id}" data-name="${escapeHTML(tutor.name)}">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+              <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
+              <path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/>
+            </svg>
+          </button>
+        </div>
       `;
+
+      item.querySelector('.btn-edit-tutor-email').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const email = prompt(`Email address for ${tutor.name}:`, button.dataset.email || '');
+        if (email === null) return;
+        const cleanEmail = email.trim();
+        if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+          alert('Enter a valid email address or leave it blank.');
+          return;
+        }
+        try {
+          button.disabled = true;
+          const changes = { email: cleanEmail || null };
+          if (cleanEmail.toLowerCase() !== (tutor.email || '').trim().toLowerCase()) {
+            changes.auth_user_id = null;
+          }
+          const { error } = await supabase.from('tutors').update(changes).eq('id', tutor.id);
+          if (error) throw error;
+          await loadTutorsDirectory();
+        } catch (error) {
+          alert(error.message || 'Unable to update tutor email.');
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      item.querySelector('.status-toggle-btn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const tutorId = btn.getAttribute('data-id');
+        const currentStatus = btn.getAttribute('data-status');
+        const nextStatus = currentStatus === 'inactive' ? 'active' : 'inactive';
+
+        if (!supportsTutorStatus) {
+          alert('Please run this SQL in your Supabase SQL Editor first:\n\nALTER TABLE tutors ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT \'active\';');
+          return;
+        }
+
+        try {
+          btn.disabled = true;
+          const { error: updateError } = await supabase
+            .from('tutors')
+            .update({ status: nextStatus })
+            .eq('id', tutorId);
+
+          if (updateError) throw updateError;
+          await loadTutorsDirectory();
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
 
       item.querySelector('.btn-delete').addEventListener('click', async (e) => {
         const tutorId = e.currentTarget.getAttribute('data-id');
@@ -1014,14 +1327,24 @@ document.addEventListener('DOMContentLoaded', () => {
     tutorListContainer.innerHTML = '';
 
     try {
-      const { data: tutors, error } = await supabase
+      let query = await supabase
         .from('tutors')
-        .select('id, name, email')
+        .select('id, name, email, status, auth_user_id')
         .order('name', { ascending: true });
 
-      if (error) throw error;
+      if (query.error && query.error.message && query.error.message.includes('status')) {
+        supportsTutorStatus = false;
+        query = await supabase
+          .from('tutors')
+          .select('id, name, email')
+          .order('name', { ascending: true });
+      } else if (!query.error) {
+        supportsTutorStatus = true;
+      }
 
-      existingTutorsList = tutors || [];
+      if (query.error) throw query.error;
+
+      existingTutorsList = query.data || [];
 
       if (tutorCountNumber) {
         tutorCountNumber.textContent = existingTutorsList.length;
@@ -1036,6 +1359,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         renderTutorDirectoryList(existingTutorsList);
       }
+      populateAssignmentDropdowns();
 
     } catch (err) {
       if (tutorCountNumber) tutorCountNumber.textContent = '0';
@@ -1044,6 +1368,125 @@ document.addEventListener('DOMContentLoaded', () => {
       tutorListSpinner.style.display = 'none';
     }
   }
+
+  async function loadStudentsDirectory() {
+    if (!studentDirectoryList) return;
+    studentDirectoryList.innerHTML = '<p style="padding: 1rem; color: var(--text-muted);">Loading students...</p>';
+    try {
+      const [{ data: students, error: studentsError }, { data: guardians, error: guardiansError }] = await Promise.all([
+        supabase.from('students').select('id, name, active').order('name', { ascending: true }),
+        supabase.from('student_guardians').select('student_id, guardian_email')
+      ]);
+      if (studentsError) throw studentsError;
+      if (guardiansError) throw guardiansError;
+
+      const guardianEmails = new Map((guardians || []).map(item => [item.student_id, item.guardian_email]));
+      studentDirectoryRows = (students || []).map(student => ({
+        ...student,
+        guardian_email: guardianEmails.get(student.id) || ''
+      }));
+      renderStudentDirectory();
+      populateAssignmentDropdowns();
+    } catch (error) {
+      studentDirectoryList.innerHTML = `<p style="padding: 1rem; color: var(--danger);">${escapeHTML(error.message)}</p>`;
+    }
+  }
+
+  function renderStudentDirectory() {
+    const query = studentDirectorySearch.value.trim().toLowerCase();
+    const filtered = studentDirectoryRows.filter(student =>
+      student.name.toLowerCase().includes(query) ||
+      student.guardian_email.toLowerCase().includes(query)
+    );
+
+    if (filtered.length === 0) {
+      studentDirectoryList.innerHTML = '<p style="padding: 1rem; color: var(--text-muted);">No matching students.</p>';
+      return;
+    }
+
+    studentDirectoryList.innerHTML = filtered.map(student => `
+      <div class="tutor-list-item">
+        <div style="display: flex; flex-direction: column; gap: 0.15rem; min-width: 0;">
+          <strong>${escapeHTML(student.name)}${student.active ? '' : ' (Inactive)'}</strong>
+          <span style="font-size: 0.82rem; color: var(--text-muted);">${escapeHTML(student.guardian_email || 'Guardian email missing')}</span>
+        </div>
+        <button type="button" class="btn btn-outline btn-edit-student" data-id="${escapeHTML(student.id)}" style="width: auto; padding: 0.3rem 0.65rem;">Edit</button>
+      </div>
+    `).join('');
+
+    studentDirectoryList.querySelectorAll('.btn-edit-student').forEach(button => {
+      button.addEventListener('click', () => {
+        const student = studentDirectoryRows.find(item => item.id === button.dataset.id);
+        if (!student) return;
+        studentEditId.value = student.id;
+        directoryStudentName.value = student.name;
+        directoryGuardianEmail.value = student.guardian_email;
+        directoryStudentActive.checked = student.active;
+        saveStudentButton.textContent = 'Save student';
+        cancelStudentEditButton.style.display = 'inline-block';
+        studentDirectoryStatus.textContent = '';
+        directoryStudentName.focus();
+      });
+    });
+  }
+
+  function clearStudentForm() {
+    studentDirectoryForm.reset();
+    studentEditId.value = '';
+    directoryStudentActive.checked = true;
+    saveStudentButton.textContent = 'Add student';
+    cancelStudentEditButton.style.display = 'none';
+    studentDirectoryStatus.textContent = '';
+  }
+
+  studentDirectorySearch.addEventListener('input', renderStudentDirectory);
+  cancelStudentEditButton.addEventListener('click', clearStudentForm);
+  studentDirectoryForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    saveStudentButton.disabled = true;
+    studentDirectoryStatus.textContent = 'Saving student record...';
+
+    try {
+      const name = directoryStudentName.value.trim();
+      const guardianEmail = directoryGuardianEmail.value.trim();
+      const active = directoryStudentActive.checked;
+      const editingId = studentEditId.value;
+      let studentId = editingId;
+
+      if (editingId) {
+        const { error } = await supabase
+          .from('students')
+          .update({ name, active })
+          .eq('id', editingId);
+        if (error) throw error;
+      } else {
+        const { data, error } = await supabase
+          .from('students')
+          .insert([{ name, active }])
+          .select('id')
+          .single();
+        if (error) throw error;
+        studentId = data.id;
+      }
+
+      const { error: guardianError } = await supabase
+        .from('student_guardians')
+        .upsert(
+          { student_id: studentId, guardian_email: guardianEmail, updated_at: new Date().toISOString() },
+          { onConflict: 'student_id' }
+        );
+      if (guardianError) throw guardianError;
+
+      clearStudentForm();
+      studentDirectoryStatus.textContent = 'Student and guardian contact saved.';
+      await loadStudentsDirectory();
+      await loadAssignments();
+    } catch (error) {
+      studentDirectoryStatus.textContent = error.message || 'Unable to save the student record.';
+    } finally {
+      saveStudentButton.disabled = false;
+    }
+  });
 
   // Add single tutor form handler
   addTutorForm.addEventListener('submit', async (e) => {
@@ -1070,11 +1513,525 @@ document.addEventListener('DOMContentLoaded', () => {
       if (newTutorEmail) newTutorEmail.value = '';
       await loadTutorsDirectory();
       await loadTutorDropdowns();
+      await loadAssignments();
 
     } catch (err) {
       alert(err.message);
     }
   });
+
+  // -------------------------------------------------------------
+  // TUTOR-STUDENT ASSIGNMENTS & COVER HISTORY
+  // -------------------------------------------------------------
+  const assignmentListContainer = document.getElementById('assignmentListContainer');
+  const assignmentSearchInput = document.getElementById('assignmentSearchInput');
+  const showAssignmentHistoryToggle = document.getElementById('showAssignmentHistoryToggle');
+  const assignTutorForm = document.getElementById('assignTutorForm');
+  const assignStudentSelect = document.getElementById('assignStudentSelect');
+  const assignTutorSelect = document.getElementById('assignTutorSelect');
+  const assignTypeSelect = document.getElementById('assignTypeSelect');
+  const assignNotesInput = document.getElementById('assignNotesInput');
+  const assignTutorBtn = document.getElementById('assignTutorBtn');
+  const assignmentFormStatus = document.getElementById('assignmentFormStatus');
+  let assignmentsRows = [];
+
+  function populateAssignmentDropdowns() {
+    if (assignStudentSelect) {
+      const prevStudent = assignStudentSelect.value;
+      assignStudentSelect.innerHTML = '<option value="" disabled selected>Select student...</option>';
+      (studentDirectoryRows || [])
+        .filter(s => s.active)
+        .forEach(s => {
+          const opt = document.createElement('option');
+          opt.value = s.id;
+          opt.textContent = s.name;
+          assignStudentSelect.appendChild(opt);
+        });
+      if (prevStudent) assignStudentSelect.value = prevStudent;
+    }
+
+    if (assignTutorSelect) {
+      const prevTutor = assignTutorSelect.value;
+      assignTutorSelect.innerHTML = '<option value="" disabled selected>Select active tutor...</option>';
+      (existingTutorsList || [])
+        .filter(t => t.status !== 'inactive')
+        .forEach(t => {
+          const opt = document.createElement('option');
+          opt.value = t.id;
+          opt.textContent = t.name;
+          assignTutorSelect.appendChild(opt);
+        });
+      if (prevTutor) assignTutorSelect.value = prevTutor;
+    }
+  }
+
+  async function loadAssignments() {
+    populateAssignmentDropdowns();
+    if (!assignmentListContainer) return;
+
+    assignmentListContainer.innerHTML = '<p style="padding: 1rem; color: var(--text-muted);">Loading assignments...</p>';
+    try {
+      const { data, error } = await supabase
+        .from('tutor_student_assignments')
+        .select('id, student_id, tutor_id, assignment_type, active, assigned_at, ended_at, notes')
+        .order('assigned_at', { ascending: false });
+
+      if (error) {
+        if (error.message && error.message.includes('tutor_student_assignments')) {
+          assignmentListContainer.innerHTML = '<p style="padding: 1rem; color: var(--text-muted);">Run <code>supabase_assignments_migration.sql</code> in Supabase SQL Editor to enable tutor-student assignments.</p>';
+          return;
+        }
+        throw error;
+      }
+
+      const studentMap = new Map((studentDirectoryRows || []).map(s => [s.id, s.name]));
+      const tutorMap = new Map((existingTutorsList || []).map(t => [Number(t.id), t.name]));
+
+      assignmentsRows = (data || []).map(row => ({
+        ...row,
+        student_name: studentMap.get(row.student_id) || 'Unknown student',
+        tutor_name: tutorMap.get(Number(row.tutor_id)) || 'Unknown tutor'
+      }));
+
+      renderAssignments();
+    } catch (error) {
+      assignmentListContainer.innerHTML = `<p style="padding: 1rem; color: var(--danger);">${escapeHTML(error.message)}</p>`;
+    }
+  }
+
+  function renderAssignments() {
+    if (!assignmentListContainer) return;
+    const query = (assignmentSearchInput?.value || '').trim().toLowerCase();
+    const showHistory = showAssignmentHistoryToggle?.checked === true;
+
+    const filtered = assignmentsRows.filter(item => {
+      if (!showHistory && !item.active) return false;
+      if (!query) return true;
+      return item.student_name.toLowerCase().includes(query) || item.tutor_name.toLowerCase().includes(query);
+    });
+
+    if (filtered.length === 0) {
+      assignmentListContainer.innerHTML = `<p style="padding: 1rem; color: var(--text-muted);">${showHistory ? 'No assignment records found.' : 'No active assignments yet. Assign a tutor on the right.'}</p>`;
+      return;
+    }
+
+    assignmentListContainer.innerHTML = filtered.map(item => {
+      const typeLabel = item.assignment_type === 'cover' ? 'Temporary Cover' : 'Primary';
+      const typeClass = item.assignment_type === 'cover' ? 'tag tag-makeup' : 'tag tag-regular';
+      const assignedDate = item.assigned_at ? formatDateLabel(item.assigned_at.slice(0, 10)) : '-';
+      const endedDate = item.ended_at ? formatDateLabel(item.ended_at.slice(0, 10)) : null;
+      const meta = item.active
+        ? `Assigned ${assignedDate}${item.notes ? ` · ${escapeHTML(item.notes)}` : ''}`
+        : `Ended ${endedDate || '-'} (from ${assignedDate})${item.notes ? ` · ${escapeHTML(item.notes)}` : ''}`;
+
+      return `
+        <div class="tutor-list-item">
+          <div style="display: flex; flex-direction: column; gap: 0.2rem; min-width: 0;">
+            <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+              <strong style="color: ${item.active ? 'var(--text-main)' : 'var(--text-muted)'};">${escapeHTML(item.student_name)}</strong>
+              <span style="color: var(--text-muted);">→</span>
+              <span style="font-weight: 500;">${escapeHTML(item.tutor_name)}</span>
+              <span class="${typeClass}">${typeLabel}</span>
+              ${item.active ? '' : '<span class="tag" style="background: #f1f5f9; color: #64748b;">Ended</span>'}
+            </div>
+            <span style="font-size: 0.8rem; color: var(--text-muted);">${meta}</span>
+          </div>
+          ${item.active ? `<button type="button" class="btn btn-outline btn-end-assignment" data-id="${escapeHTML(item.id)}" style="width: auto; padding: 0.3rem 0.65rem; font-size: 0.8rem;">End / Pause</button>` : ''}
+        </div>
+      `;
+    }).join('');
+
+    assignmentListContainer.querySelectorAll('.btn-end-assignment').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('End/pause this assignment? The student and all past reports will remain intact in history.')) return;
+        try {
+          btn.disabled = true;
+          const { error } = await supabase
+            .from('tutor_student_assignments')
+            .update({ active: false, ended_at: new Date().toISOString() })
+            .eq('id', btn.dataset.id);
+          if (error) throw error;
+          await loadAssignments();
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  if (assignmentSearchInput) assignmentSearchInput.addEventListener('input', renderAssignments);
+  if (showAssignmentHistoryToggle) showAssignmentHistoryToggle.addEventListener('change', renderAssignments);
+
+  if (assignTutorForm) {
+    assignTutorForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const studentId = assignStudentSelect.value;
+      const tutorId = Number(assignTutorSelect.value);
+      const assignmentType = assignTypeSelect.value;
+      const notes = assignNotesInput.value.trim();
+
+      if (!studentId || !tutorId) return;
+
+      assignTutorBtn.disabled = true;
+      assignmentFormStatus.textContent = 'Saving assignment...';
+
+      try {
+        if (assignmentType === 'primary') {
+          const { error: closeError } = await supabase
+            .from('tutor_student_assignments')
+            .update({ active: false, ended_at: new Date().toISOString() })
+            .eq('student_id', studentId)
+            .eq('assignment_type', 'primary')
+            .eq('active', true);
+          if (closeError) throw closeError;
+        }
+
+        const { error: insertError } = await supabase
+          .from('tutor_student_assignments')
+          .insert([{
+            student_id: studentId,
+            tutor_id: tutorId,
+            assignment_type: assignmentType,
+            active: true,
+            notes: notes || null
+          }]);
+
+        if (insertError) {
+          if (insertError.code === '23505') {
+            throw new Error('This tutor is already actively assigned to this student.');
+          }
+          throw insertError;
+        }
+
+        assignNotesInput.value = '';
+        assignmentFormStatus.textContent = 'Assignment saved.';
+        await loadAssignments();
+      } catch (err) {
+        assignmentFormStatus.textContent = err.message || 'Unable to save assignment.';
+      } finally {
+        assignTutorBtn.disabled = false;
+      }
+    });
+  }
+
+  // -------------------------------------------------------------
+  // PENDING TUTOR ASSIGNMENT REQUESTS (APPROVE / DISMISS)
+  // -------------------------------------------------------------
+  const pendingRequestsBanner = document.getElementById('pendingRequestsBanner');
+  const pendingRequestsCount = document.getElementById('pendingRequestsCount');
+  const pendingRequestsList = document.getElementById('pendingRequestsList');
+
+  async function loadAssignmentRequests() {
+    if (!pendingRequestsBanner || !pendingRequestsList) return;
+    const { data, error } = await supabase
+      .from('student_assignment_requests')
+      .select('id, tutor_id, tutor_name, student_name, request_type, notes, created_at')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false });
+
+    if (error || !data || data.length === 0) {
+      pendingRequestsBanner.style.display = 'none';
+      return;
+    }
+
+    pendingRequestsBanner.style.display = 'block';
+    pendingRequestsCount.textContent = data.length;
+
+    pendingRequestsList.innerHTML = data.map(req => {
+      const typeLabel = req.request_type === 'cover' ? 'Temporary Cover' : 'New / Primary';
+      return `
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; background: #fff; padding: 0.65rem 0.85rem; border-radius: 6px; border: 1px solid #fde68a;">
+          <div style="font-size: 0.88rem;">
+            <strong>${escapeHTML(req.tutor_name)}</strong> requested <strong>${escapeHTML(req.student_name)}</strong>
+            <span class="tag ${req.request_type === 'cover' ? 'tag-makeup' : 'tag-regular'}" style="margin-left: 0.35rem;">${typeLabel}</span>
+            ${req.notes ? `<div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">Note: ${escapeHTML(req.notes)}</div>` : ''}
+          </div>
+          <div style="display: flex; gap: 0.4rem;">
+            <button type="button" class="btn btn-secondary btn-approve-request" data-id="${escapeHTML(req.id)}" data-student="${escapeHTML(req.student_name)}" data-tutor-id="${req.tutor_id}" data-type="${escapeHTML(req.request_type)}" data-notes="${escapeHTML(req.notes || '')}" style="width: auto; padding: 0.3rem 0.7rem; font-size: 0.8rem;">Approve</button>
+            <button type="button" class="btn btn-outline btn-dismiss-request" data-id="${escapeHTML(req.id)}" style="width: auto; padding: 0.3rem 0.7rem; font-size: 0.8rem;">Dismiss</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    pendingRequestsList.querySelectorAll('.btn-approve-request').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const reqId = btn.dataset.id;
+        const studentName = btn.dataset.student;
+        const tutorId = Number(btn.dataset.tutorId);
+        const reqType = btn.dataset.type || 'primary';
+        const reqNotes = btn.dataset.notes || null;
+
+        const existingStudent = (studentDirectoryRows || []).find(s => s.name.toLowerCase() === studentName.toLowerCase());
+        if (!existingStudent) {
+          if (directoryStudentName) directoryStudentName.value = studentName;
+          if (directoryGuardianEmail) directoryGuardianEmail.focus();
+          alert(`"${studentName}" is not in the Student & Guardian Directory yet.\n\nPlease add "${studentName}" with their guardian email in the form above first, then click Approve.`);
+          return;
+        }
+
+        try {
+          btn.disabled = true;
+          if (reqType === 'primary') {
+            await supabase
+              .from('tutor_student_assignments')
+              .update({ active: false, ended_at: new Date().toISOString() })
+              .eq('student_id', existingStudent.id)
+              .eq('assignment_type', 'primary')
+              .eq('active', true);
+          }
+
+          const { error: assignErr } = await supabase
+            .from('tutor_student_assignments')
+            .insert([{
+              student_id: existingStudent.id,
+              tutor_id: tutorId,
+              assignment_type: reqType,
+              active: true,
+              notes: reqNotes || 'Approved tutor request'
+            }]);
+          if (assignErr && assignErr.code !== '23505') throw assignErr;
+
+          await supabase
+            .from('student_assignment_requests')
+            .update({ status: 'approved', reviewed_at: new Date().toISOString() })
+            .eq('id', reqId);
+
+          await Promise.all([loadAssignments(), loadAssignmentRequests()]);
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    pendingRequestsList.querySelectorAll('.btn-dismiss-request').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          btn.disabled = true;
+          await supabase
+            .from('student_assignment_requests')
+            .update({ status: 'dismissed', reviewed_at: new Date().toISOString() })
+            .eq('id', btn.dataset.id);
+          await loadAssignmentRequests();
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  // -------------------------------------------------------------
+  // BULK STUDENT & GUARDIAN IMPORT (VALIDATION + DUPLICATE SAFETY)
+  // -------------------------------------------------------------
+  const bulkStudentFileInput = document.getElementById('bulkStudentFileInput');
+  const bulkStudentInput = document.getElementById('bulkStudentInput');
+  const bulkStudentPreviewContainer = document.getElementById('bulkStudentPreviewContainer');
+  const bulkStudentSummary = document.getElementById('bulkStudentSummary');
+  const bulkStudentPreviewList = document.getElementById('bulkStudentPreviewList');
+  const btnImportBulkStudents = document.getElementById('btnImportBulkStudents');
+  const btnClearBulkStudents = document.getElementById('btnClearBulkStudents');
+  const bulkStudentStatus = document.getElementById('bulkStudentStatus');
+  let parsedBulkStudents = [];
+
+  function normalizeTokens(name) {
+    return String(name || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean)
+      .sort()
+      .join(' ');
+  }
+
+  function findSimilarStudentName(candidateName, existingNames) {
+    const candNorm = candidateName.toLowerCase().trim();
+    const candTokens = normalizeTokens(candidateName);
+    for (const existing of existingNames) {
+      const exNorm = existing.toLowerCase().trim();
+      if (exNorm === candNorm) return { type: 'exact', match: existing };
+      if (candTokens && candTokens === normalizeTokens(existing)) {
+        return { type: 'similar', match: existing };
+      }
+      if (candNorm.length >= 6 && exNorm.length >= 6 && (exNorm.includes(candNorm) || candNorm.includes(exNorm))) {
+        return { type: 'similar', match: existing };
+      }
+    }
+    return null;
+  }
+
+  function parseBulkStudentRows(rawText) {
+    const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const existingNames = (studentDirectoryRows || []).map(s => s.name);
+    const seenInBatch = new Set();
+    const results = [];
+
+    lines.forEach(line => {
+      if (/^[\|\-\s:]+$/.test(line)) return; // skip markdown separator
+      let parts = [];
+      if (line.includes('\t')) parts = line.split('\t');
+      else if (line.includes('|')) parts = line.split('|').filter(Boolean);
+      else parts = line.split(',');
+
+      const name = (parts[0] || '').trim().replace(/^["']|["']$/g, '');
+      const email = (parts[1] || '').trim().replace(/^["']|["']$/g, '');
+
+      if (!name && !email) return;
+      if (/^(student(\s*name)?|name)$/i.test(name) && /^(guardian(\s*email)?|email|parent(\s*email)?)$/i.test(email)) {
+        return; // skip header row
+      }
+
+      const lowerName = name.toLowerCase();
+      if (!name) {
+        results.push({ name: '(Blank)', email, status: 'invalid', reason: 'Missing student name' });
+        return;
+      }
+      if (!email || !emailRegex.test(email)) {
+        results.push({ name, email, status: 'invalid', reason: 'Valid guardian email required' });
+        return;
+      }
+      if (seenInBatch.has(lowerName)) {
+        results.push({ name, email, status: 'duplicate', reason: 'Duplicate in paste/file' });
+        return;
+      }
+      seenInBatch.add(lowerName);
+
+      const match = findSimilarStudentName(name, existingNames);
+      if (match?.type === 'exact') {
+        results.push({ name, email, status: 'duplicate', reason: 'Already exists (skipped)' });
+        return;
+      }
+      if (match?.type === 'similar') {
+        results.push({ name, email, status: 'similar', reason: `Similar to "${match.match}" (skipped for safety)` });
+        return;
+      }
+
+      results.push({ name, email, status: 'ready', reason: 'Ready to import' });
+    });
+
+    return results;
+  }
+
+  function renderBulkStudentPreview() {
+    if (!bulkStudentInput || !bulkStudentPreviewContainer) return;
+    const raw = bulkStudentInput.value;
+    if (!raw.trim()) {
+      parsedBulkStudents = [];
+      bulkStudentPreviewContainer.style.display = 'none';
+      return;
+    }
+
+    parsedBulkStudents = parseBulkStudentRows(raw);
+    const readyCount = parsedBulkStudents.filter(r => r.status === 'ready').length;
+    const skippedCount = parsedBulkStudents.length - readyCount;
+
+    bulkStudentPreviewContainer.style.display = 'block';
+    bulkStudentSummary.textContent = `${readyCount} ready to import · ${skippedCount} skipped/invalid`;
+    btnImportBulkStudents.disabled = readyCount === 0;
+
+    bulkStudentPreviewList.innerHTML = parsedBulkStudents.map(row => {
+      let badgeClass = 'tag tag-yes';
+      if (row.status === 'invalid') badgeClass = 'tag tag-no';
+      else if (row.status === 'duplicate' || row.status === 'similar') badgeClass = 'tag tag-duplicate';
+      return `
+        <div class="tutor-list-item">
+          <div style="display: flex; flex-direction: column; gap: 0.1rem; min-width: 0;">
+            <strong>${escapeHTML(row.name)}</strong>
+            <span style="font-size: 0.8rem; color: var(--text-muted);">${escapeHTML(row.email || 'No email')}</span>
+          </div>
+          <span class="${badgeClass}" style="margin-left: 0.5rem;">${escapeHTML(row.reason)}</span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  if (bulkStudentInput) {
+    bulkStudentInput.addEventListener('input', renderBulkStudentPreview);
+  }
+
+  if (bulkStudentFileInput) {
+    bulkStudentFileInput.addEventListener('change', async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      bulkStudentStatus.textContent = '';
+      try {
+        if (/\.csv$|\.tsv$|\.txt$/i.test(file.name)) {
+          bulkStudentInput.value = await file.text();
+        } else {
+          const buffer = await file.arrayBuffer();
+          const wb = XLSX.read(buffer, { type: 'array' });
+          const firstSheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+          bulkStudentInput.value = rows
+            .filter(r => Array.isArray(r) && (r[0] || r[1]))
+            .map(r => `${String(r[0] ?? '').trim()}\t${String(r[1] ?? '').trim()}`)
+            .join('\n');
+        }
+        renderBulkStudentPreview();
+      } catch (err) {
+        bulkStudentStatus.textContent = `Unable to read file: ${err.message}`;
+      }
+    });
+  }
+
+  if (btnClearBulkStudents) {
+    btnClearBulkStudents.addEventListener('click', () => {
+      bulkStudentInput.value = '';
+      if (bulkStudentFileInput) bulkStudentFileInput.value = '';
+      bulkStudentStatus.textContent = '';
+      renderBulkStudentPreview();
+    });
+  }
+
+  if (btnImportBulkStudents) {
+    btnImportBulkStudents.addEventListener('click', async () => {
+      const toInsert = parsedBulkStudents.filter(r => r.status === 'ready');
+      if (toInsert.length === 0) return;
+
+      btnImportBulkStudents.disabled = true;
+      bulkStudentStatus.textContent = `Importing ${toInsert.length} student(s)...`;
+
+      try {
+        const { data: insertedStudents, error: insertError } = await supabase
+          .from('students')
+          .insert(toInsert.map(r => ({ name: r.name, active: true })))
+          .select('id, name');
+
+        if (insertError) throw insertError;
+
+        const emailByName = new Map(toInsert.map(r => [r.name.toLowerCase(), r.email]));
+        const guardianRows = (insertedStudents || []).map(s => ({
+          student_id: s.id,
+          guardian_email: emailByName.get(s.name.toLowerCase()),
+          updated_at: new Date().toISOString()
+        })).filter(g => g.guardian_email);
+
+        if (guardianRows.length > 0) {
+          const { error: guardianError } = await supabase
+            .from('student_guardians')
+            .upsert(guardianRows, { onConflict: 'student_id' });
+          if (guardianError) throw guardianError;
+        }
+
+        bulkStudentInput.value = '';
+        if (bulkStudentFileInput) bulkStudentFileInput.value = '';
+        renderBulkStudentPreview();
+        bulkStudentStatus.textContent = `Successfully imported ${insertedStudents?.length || toInsert.length} student(s) and guardian contact(s).`;
+        await loadStudentsDirectory();
+        await loadAssignments();
+      } catch (err) {
+        bulkStudentStatus.textContent = err.message || 'Bulk student import failed.';
+      } finally {
+        btnImportBulkStudents.disabled = false;
+      }
+    });
+  }
 
   // -------------------------------------------------------------
   // HELPER UTILITIES

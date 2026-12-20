@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tutor Portal - Giant Strides Online School</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 60'><circle cx='14' cy='32' r='5' fill='%23F2A900' /><path d='M 25,50 A 30,30 0 0,1 85,50' fill='none' stroke='%231B4DF5' stroke-width='10' stroke-linecap='butt'/><rect x='41' y='31' width='30' height='4' fill='%231B4DF5'/><rect x='41' y='39' width='30' height='4' fill='%231B4DF5'/><rect x='41' y='47' width='30' height='4' fill='%231B4DF5'/></svg>">
+</head>
+<body>
+  <header class="no-print">
+    <a href="index.html" class="logo-container">
+      <img class="report-logo" src="giant-strides-logo.png" alt="Giant Strides Online School">
+    </a>
+    <div class="header-actions">
+      <a href="index.html" class="nav-btn">Daily Report</a>
+      <button type="button" class="nav-btn" id="invoiceSignOutButton" style="display: none;">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card" id="invoiceSignInCard" style="max-width: 520px; margin: 0 auto;">
+      <h1 class="card-title">Tutor Portal Sign In</h1>
+      <p style="margin-bottom: 1.25rem; color: var(--text-muted);">
+        Use the email address registered by the school. A secure sign-in link will be sent to you.
+      </p>
+      <form id="invoiceSignInForm">
+        <div class="form-group">
+          <label for="invoiceSignInEmail">Tutor email address</label>
+          <input type="email" id="invoiceSignInEmail" autocomplete="email" required>
+        </div>
+        <button type="submit" class="btn btn-secondary" id="invoiceSignInButton">Email me a sign-in link</button>
+      </form>
+      <p id="invoiceSignInMessage" role="status" style="margin-top: 1rem; color: var(--text-muted);"></p>
+    </section>
+
+    <div class="admin-grid" id="invoiceWorkspace" style="display: none;">
+      <div class="sidebar-backdrop no-print" id="tutorSidebarBackdrop"></div>
+      <div class="mobile-drawer-bar no-print">
+        <button type="button" class="mobile-drawer-toggle" id="tutorDrawerToggle">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+            <path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5z"/>
+          </svg>
+          <span>Menu</span>
+        </button>
+        <span class="mobile-current-tab" id="tutorCurrentTabLabel">My Classes</span>
+      </div>
+      <aside class="admin-sidebar no-print" id="tutorSidebar">
+        <div class="sidebar-header">
+          <div style="display: flex; flex-direction: column; gap: 0.15rem;">
+            <span>Tutor Portal</span>
+            <span style="font-size: 0.9rem; font-weight: 600; color: var(--primary); text-transform: none; letter-spacing: 0;">Welcome, <span id="invoiceTutorName">Tutor</span></span>
+          </div>
+          <button type="button" class="sidebar-close-btn" id="tutorDrawerClose" aria-label="Close menu">&times;</button>
+        </div>
+        <button type="button" class="sidebar-tab active" data-target="tutorTabClasses">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+            <path d="M10.854 7.146a.5.5 0 0 1 0 .708l-3 3a.5.5 0 0 1-.708 0l-1.5-1.5a.5.5 0 1 1 .708-.708L7.5 9.793l2.646-2.647a.5.5 0 0 1 .708 0z"/>
+            <path d="M3 0h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2zm0 1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H3z"/>
+          </svg>
+          <span>My Classes</span>
+        </button>
+        <button type="button" class="sidebar-tab" data-target="tutorTabInvoices">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+            <path d="M12 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2zM4 1a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v1h-8V1zm8 2v2H4V3h8zM4 6h8v1H4V6zm0 2h8v1H4V8zm0 2h8v1H4v-1zm0 2h8v1H4v-1z"/>
+          </svg>
+          <span>Monthly Invoice</span>
+        </button>
+        <button type="button" class="sidebar-tab" data-target="tutorTabStudents">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+            <path d="M15 14s1 0 1-1-1-4-5-4-5 3-5 4 1 1 1 1h8zm-7.978-1A.261.261 0 0 1 7 12.996c.001-.264.167-1.03.76-1.72C8.312 10.629 9.282 10 11 10c1.717 0 2.687.63 3.24 1.276.593.69.758 1.457.76 1.72l-.008.002a.274.274 0 0 1-.014.002H7.022zM11 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm3-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM6.936 9.28a5.88 5.88 0 0 0-1.23-.247A7.35 7.35 0 0 0 5 9c-4 0-5 3-5 4 0 .667.333 1 1 1h4.216A2.238 2.238 0 0 1 5 13c0-1.01.377-2.042 1.09-2.904.243-.294.526-.569.846-.816zM4.92 7.561a2.4 2.4 0 1 1-1.2-4.59 2.4 2.4 0 0 1 1.2 4.59z"/>
+          </svg>
+          <span>My Students</span>
+        </button>
+        <button type="button" class="sidebar-tab" data-target="tutorTabRequests">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+            <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
+            <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/>
+          </svg>
+          <span>Assignment Requests</span>
+        </button>
+      </aside>
+
+      <section class="admin-main">
+        <!-- TAB 1: MY CLASSES -->
+        <div id="tutorTabClasses" class="tab-content active no-print">
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem;">
+              <h2 class="card-title" style="margin-bottom: 0;">My Submitted Classes</h2>
+              <span id="tutorMonthlyCountBadge" class="tag tag-regular">0 classes</span>
+            </div>
+
+            <div class="filter-bar" style="margin: 1rem 0 1.25rem;">
+              <div class="form-group">
+                <label for="classesMonthInput">Select month</label>
+                <input type="month" id="classesMonthInput" required>
+              </div>
+              <div class="filter-actions">
+                <button type="button" class="btn btn-secondary" id="loadClassesButton">View Classes</button>
+              </div>
+            </div>
+
+            <div id="tutorStudentTally" style="display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1rem;"></div>
+
+            <div class="table-responsive">
+              <table class="mobile-stack-table">
+                <thead>
+                  <tr><th>Date</th><th>Student</th><th>Class Type</th><th>Subject</th><th>Topic</th></tr>
+                </thead>
+                <tbody id="tutorRecentClassesBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: MONTHLY INVOICE -->
+        <div id="tutorTabInvoices" class="tab-content" style="display: none;">
+          <div class="card">
+            <h2 class="card-title no-print">Monthly Invoice</h2>
+
+            <div class="filter-bar no-print" style="margin: 1rem 0 1.5rem;">
+              <div class="form-group">
+                <label for="invoiceMonth">Invoice month</label>
+                <input type="month" id="invoiceMonth" required>
+              </div>
+              <div class="filter-actions">
+                <button type="button" class="btn btn-secondary" id="generateInvoiceButton">Generate Invoice</button>
+                <button type="button" class="btn btn-outline" id="printInvoiceButton">Download / Print PDF</button>
+              </div>
+            </div>
+
+            <p id="invoiceStatus" role="status" style="color: var(--text-muted);"></p>
+            <div id="invoiceDocument" style="display: none;">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; border-bottom: 2px solid var(--primary); padding-bottom: 1rem;">
+                <div>
+                  <h2 style="color: var(--primary);">Giant Strides Online School</h2>
+                  <p style="font-size: 1.25rem; font-weight: 700;">Tutor Payment Invoice</p>
+                </div>
+                <div style="text-align: right;">
+                  <p><strong>Invoice month:</strong> <span id="invoiceMonthLabel"></span></p>
+                  <p><strong>Generated:</strong> <span id="invoiceGeneratedDate"></span></p>
+                </div>
+              </div>
+
+              <h3 style="margin: 1.5rem 0 0.75rem;">Payable classes</h3>
+              <div class="table-responsive">
+                <table class="mobile-stack-table">
+                  <thead>
+                    <tr><th>Date</th><th>Student</th><th>Class type</th><th>Category</th><th>Rate</th><th>Amount</th></tr>
+                  </thead>
+                  <tbody id="invoicePayableItems"></tbody>
+                </table>
+              </div>
+              <p style="text-align: right; font-size: 1.2rem; font-weight: 700; margin-top: 1rem;">
+                Total payable: <span id="invoiceTotal"></span>
+              </p>
+
+              <section id="invoiceExtraSection" style="display: none; margin-top: 2rem;">
+                <h3>Extra days — not paid</h3>
+                <p style="color: var(--text-muted); margin-bottom: 0.75rem;">Fifth weekday occurrences and make-ups for an ineligible missed date are listed separately and excluded from the total.</p>
+                <div class="table-responsive">
+                  <table class="mobile-stack-table">
+                    <thead>
+                      <tr><th>Date</th><th>Student</th><th>Class type</th><th>Category</th><th>Rate</th><th>Reason</th></tr>
+                    </thead>
+                    <tbody id="invoiceExtraItems"></tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section id="invoiceDeferredSection" style="display: none; margin-top: 2rem;">
+                <h3>Group classes — payment deferred</h3>
+                <p style="color: var(--text-muted); margin-bottom: 0.75rem;">Group payment is not included until session-level billing is configured.</p>
+                <div class="table-responsive">
+                  <table class="mobile-stack-table">
+                    <thead>
+                      <tr><th>Date</th><th>Student</th><th>Class type</th><th>Rate</th></tr>
+                    </thead>
+                    <tbody id="invoiceDeferredItems"></tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: MY STUDENTS -->
+        <div id="tutorTabStudents" class="tab-content no-print" style="display: none;">
+          <div class="card">
+            <h2 class="card-title">My Assigned Students</h2>
+            <p style="color: var(--text-muted); margin-bottom: 1.25rem; font-size: 0.9rem;">
+              These are the active students currently assigned to you (including any temporary cover). Only these students appear in your Daily Report dropdown.
+            </p>
+            <div id="tutorAssignedStudentsList" class="tutor-list-wrapper"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: ASSIGNMENT REQUESTS -->
+        <div id="tutorTabRequests" class="tab-content no-print" style="display: none;">
+          <div class="card">
+            <h2 class="card-title">Request Student Assignment</h2>
+            <p style="color: var(--text-muted); margin-bottom: 1.25rem; font-size: 0.9rem;">
+              If you have been given a new student or asked to cover a class and don't see them in your list, submit a request below for Admin confirmation.
+            </p>
+            <div class="tutor-mgmt-layout">
+              <form id="portalRequestStudentForm" style="background: #ffffff; padding: 1.25rem; border-radius: 8px; border: 1px solid var(--border);">
+                <div class="form-group">
+                  <label for="reqStudentNameInput">Student full name</label>
+                  <input type="text" id="reqStudentNameInput" required placeholder="e.g. Chinedu Okafor">
+                </div>
+                <div class="form-group">
+                  <label for="reqAssignmentType">Assignment type</label>
+                  <select id="reqAssignmentType">
+                    <option value="primary">New / Primary Student</option>
+                    <option value="cover">Temporary Cover</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="reqAssignmentNote">Note (optional)</label>
+                  <input type="text" id="reqAssignmentNote" placeholder="e.g. Assigned by onboarding / covering this week">
+                </div>
+                <button type="submit" class="btn btn-secondary" id="submitRequestStudentBtn" style="width: auto;">Send Request to Admin</button>
+                <p id="requestStudentStatus" role="status" style="margin-top: 0.65rem; font-size: 0.85rem; color: var(--text-muted);"></p>
+              </form>
+
+              <div>
+                <h3 style="font-size: 0.95rem; color: var(--primary); margin-bottom: 0.5rem;">My Recent Requests</h3>
+                <div id="tutorMyRequestsList" class="tutor-list-wrapper" style="max-height: 300px;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="no-print">&copy; 2026 Giant Strides Online School. All Rights Reserved.</footer>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="invoice.js"></script>
+</body>
+</html>

@@ -1,20 +1,24 @@
 document.addEventListener('DOMContentLoaded', () => {
   // Initialize Supabase client
-  const supabase = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+  const supabase = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
 
   const form = document.getElementById('tutorReportForm');
-  
-  // Custom select elements
-  const tutorSelectWrapper = document.getElementById('tutorSelectWrapper');
-  const tutorSelectTrigger = document.getElementById('tutorSelectTrigger');
   const tutorInput = document.getElementById('tutorInput');
-  const tutorDropdown = document.getElementById('tutorDropdown');
-  const tutorSearchInput = document.getElementById('tutorSearchInput');
-  const tutorDropdownClose = document.getElementById('tutorDropdownClose');
-  const tutorList = document.getElementById('tutorList');
-
+  const signInCard = document.getElementById('tutorSignInCard');
+  const signInForm = document.getElementById('tutorSignInForm');
+  const signInEmail = document.getElementById('tutorSignInEmail');
+  const signInButton = document.getElementById('tutorSignInButton');
+  const signInMessage = document.getElementById('tutorSignInMessage');
+  const reportCard = document.getElementById('tutorReportCard');
+  const signedInTutorName = document.getElementById('signedInTutorName');
+  const signOutButton = document.getElementById('tutorSignOutButton');
+  const studentNameInput = document.getElementById('studentName');
   const classDateInput = document.getElementById('classDate');
+  const duplicateClassWarning = document.getElementById('duplicateClassWarning');
   const classTypeSelect = document.getElementById('classType');
+  const lessonCategorySelect = document.getElementById('lessonCategory');
   const makeupDateGroup = document.getElementById('makeupDateGroup');
   const makeupDateInput = document.getElementById('makeupDate');
   const assignmentYes = document.getElementById('assignmentYes');
@@ -26,16 +30,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const emailTargetNotice = document.getElementById('emailTargetNotice');
   const tutorTargetEmail = document.getElementById('tutorTargetEmail');
 
-  let validTutors = []; // Cache list of registered tutors for validation
-  let tutorsList = [];  // Cache of tutors directory with emails
   let selectedTutorEmail = '';
-
-  function updateSelectedTutor(name) {
-    tutorInput.value = name;
-    const matched = tutorsList.find(t => t.name.toLowerCase().trim() === name.toLowerCase().trim());
-    selectedTutorEmail = (matched && matched.email) ? matched.email.trim() : '';
-    updateEmailNotice();
-  }
+  let tutorUser = null;
+  let tutorRecordId = null;
+  let studentsList = [];
 
   function updateEmailNotice() {
     if (emailCopyCheckbox && emailCopyCheckbox.checked) {
@@ -54,102 +52,172 @@ document.addEventListener('DOMContentLoaded', () => {
     emailCopyCheckbox.addEventListener('change', updateEmailNotice);
   }
 
+  async function checkSameDayDuplicate(tutorName, studentId, classDate) {
+    if (!tutorName || !studentId || !classDate) return [];
+    const { data, error } = await supabase
+      .from('reports')
+      .select('id, topic, class_type')
+      .eq('tutor_name', tutorName)
+      .eq('student_id', studentId)
+      .eq('class_date', classDate);
+    if (error) {
+      console.warn('Duplicate check skipped:', error.message);
+      return [];
+    }
+    return data || [];
+  }
+
+  async function updateDuplicateWarning() {
+    if (!duplicateClassWarning) return;
+    const tutorName = tutorInput.value.trim();
+    const studentName = studentNameInput.value.trim();
+    const classDate = classDateInput.value;
+    const matchedStudent = studentsList.find(s => s.name.toLowerCase() === studentName.toLowerCase());
+
+    if (!tutorName || !matchedStudent || !classDate) {
+      duplicateClassWarning.style.display = 'none';
+      duplicateClassWarning.textContent = '';
+      return;
+    }
+
+    const existing = await checkSameDayDuplicate(tutorName, matchedStudent.id, classDate);
+    if (existing.length > 0) {
+      const topics = existing.map(r => r.topic).filter(Boolean).join(', ');
+      duplicateClassWarning.textContent = `Heads up: You already submitted ${existing.length} report(s) for ${matchedStudent.name} on ${classDate}${topics ? ` (${topics})` : ''}. You can still submit if a second class took place today.`;
+      duplicateClassWarning.style.display = 'block';
+    } else {
+      duplicateClassWarning.style.display = 'none';
+      duplicateClassWarning.textContent = '';
+    }
+  }
+
+  studentNameInput.addEventListener('change', updateDuplicateWarning);
+  classDateInput.addEventListener('change', updateDuplicateWarning);
+
   // Set default class date to today
   const today = new Date().toISOString().split('T')[0];
   classDateInput.value = today;
   classDateInput.max = today; // Prevent future entries
   classDateInput.min = '2026-01-01'; // Prevent ancient entries (1846!)
 
-  // Fetch tutors list from Supabase for custom select box
-  async function loadTutors() {
+  let profileLoadInFlight = false;
+
+  function getUrlAuthError() {
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    return (
+      hashParams.get('error_description') ||
+      searchParams.get('error_description') ||
+      hashParams.get('error') ||
+      searchParams.get('error') ||
+      ''
+    );
+  }
+
+  async function loadTutorProfile() {
+    if (profileLoadInFlight) return;
+    profileLoadInFlight = true;
     try {
-      const { data: tutors, error } = await supabase
-        .from('tutors')
-        .select('name, email')
-        .order('name', { ascending: true });
+      signInCard.style.display = 'block';
+      reportCard.style.display = 'none';
 
-      if (error) throw error;
-      
-      tutorsList = tutors;
-      // Store clean lowercase list for verification
-      validTutors = tutors.map(t => t.name.toLowerCase().trim());
-      
-      // Populate custom list items
-      renderTutorsList(tutorsList);
-
-      // Pre-populate input if tutor has previously saved name
-      const lastSelectedTutor = localStorage.getItem('lastSelectedTutor');
-      if (lastSelectedTutor) {
-        updateSelectedTutor(lastSelectedTutor);
+      const urlError = getUrlAuthError();
+      if (urlError) {
+        signInMessage.textContent = `Sign-in link error: ${urlError}`;
+        return;
       }
 
-    } catch (err) {
-      console.error('Error loading tutors list from Supabase:', err.message);
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      const user = session?.user;
+      if (!user) return;
+
+      const { error: linkError } = await supabase.rpc('link_tutor_account');
+      if (linkError) {
+        signInMessage.textContent = linkError.message;
+        return;
+      }
+
+      const { data: tutor, error: tutorError } = await supabase
+        .from('tutors')
+        .select('id, name, email')
+        .eq('auth_user_id', user.id)
+        .single();
+      if (tutorError) throw tutorError;
+
+      tutorUser = user;
+      tutorRecordId = tutor.id;
+      tutorInput.value = tutor.name;
+      selectedTutorEmail = tutor.email || user.email || '';
+      signedInTutorName.textContent = tutor.name;
+      await loadStudents();
+      signInCard.style.display = 'none';
+      reportCard.style.display = 'block';
+      updateEmailNotice();
+    } finally {
+      profileLoadInFlight = false;
     }
   }
 
-  // Render items inside the custom scrollable select panel
-  function renderTutorsList(list) {
-    tutorList.innerHTML = '';
-    
-    if (list.length === 0) {
-      const emptyItem = document.createElement('div');
-      emptyItem.className = 'custom-select-item no-results';
-      emptyItem.textContent = 'No matching tutors found';
-      tutorList.appendChild(emptyItem);
+  async function loadStudents() {
+    const { data, error } = await supabase
+      .from('students')
+      .select('id, name')
+      .eq('active', true)
+      .order('name', { ascending: true });
+    if (error) throw error;
+
+    studentsList = data || [];
+    const placeholderText = studentsList.length === 0
+      ? 'No students currently assigned to your account'
+      : 'Select an assigned student...';
+    const placeholderOption = document.createElement('option');
+    placeholderOption.value = '';
+    placeholderOption.disabled = true;
+    placeholderOption.selected = true;
+    placeholderOption.textContent = placeholderText;
+
+    studentNameInput.replaceChildren(
+      placeholderOption,
+      ...studentsList.map(student => {
+        const option = document.createElement('option');
+        option.value = student.name;
+        option.textContent = student.name;
+        return option;
+      })
+    );
+  }
+
+  signInForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    signInButton.disabled = true;
+    signInMessage.textContent = '';
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: signInEmail.value.trim(),
+        options: { emailRedirectTo: window.location.href, shouldCreateUser: true }
+      });
+      if (error) throw error;
+      signInMessage.textContent = 'Check your email for a secure sign-in link. You will stay signed in on this device.';
+    } catch (error) {
+      signInMessage.textContent = error.message || 'Unable to send a sign-in link.';
+    } finally {
+      signInButton.disabled = false;
+    }
+  });
+
+  signOutButton.addEventListener('click', async () => {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      alert(error.message);
       return;
     }
-
-    list.forEach(tutor => {
-      const item = document.createElement('div');
-      item.className = 'custom-select-item';
-      item.textContent = tutor.name;
-      
-      item.addEventListener('click', (e) => {
-        e.stopPropagation();
-        updateSelectedTutor(tutor.name);
-        tutorSelectWrapper.classList.remove('open');
-        
-        // Reset validation border highlights
-        tutorInput.style.borderColor = 'var(--border)';
-        tutorInput.style.boxShadow = 'none';
-      });
-
-      tutorList.appendChild(item);
-    });
-  }
-
-  // Open custom select panel
-  tutorSelectTrigger.addEventListener('click', (e) => {
-    e.stopPropagation();
-    tutorSelectWrapper.classList.add('open');
-    tutorSearchInput.value = ''; // Reset search text
-    renderTutorsList(tutorsList); // Show full tutor list
-    
-    // Auto-focus search input inside overlay
-    setTimeout(() => {
-      tutorSearchInput.focus();
-    }, 100);
-  });
-
-  // Filter dropdown items as they type inside search input
-  tutorSearchInput.addEventListener('input', () => {
-    const term = tutorSearchInput.value.toLowerCase().trim();
-    const filtered = tutorsList.filter(t => t.name.toLowerCase().includes(term));
-    renderTutorsList(filtered);
-  });
-
-  // Close custom select panel via cancel button
-  tutorDropdownClose.addEventListener('click', (e) => {
-    e.stopPropagation();
-    tutorSelectWrapper.classList.remove('open');
-  });
-
-  // Close dropdown on click outside
-  document.addEventListener('click', (e) => {
-    if (!tutorSelectWrapper.contains(e.target)) {
-      tutorSelectWrapper.classList.remove('open');
-    }
+    tutorUser = null;
+    tutorInput.value = '';
+    studentsList = [];
+    studentNameInput.replaceChildren();
+    signInCard.style.display = 'block';
+    reportCard.style.display = 'none';
   });
 
   // Handle Assignment Details visibility toggle
@@ -337,19 +405,23 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const tutor_name = tutorInput.value.trim();
-
-    // Enforce that the entered name exists in the active tutors list
-    if (validTutors.length > 0 && !validTutors.includes(tutor_name.toLowerCase())) {
-      alert('Your name is not registered in the Giant Strides tutor directory.\n\nPlease contact the administrator to register your account before submitting reports!');
-      tutorInput.style.borderColor = 'var(--danger)';
-      tutorInput.style.boxShadow = '0 0 0 3px rgba(229, 62, 98, 0.15)';
+    if (!tutorUser) {
+      alert('Please sign in with your registered tutor email before submitting a report.');
       return;
     }
 
-    const student_name = document.getElementById('studentName').value.trim();
+    const tutor_name = tutorInput.value.trim();
+    const student_name = studentNameInput.value.trim();
+    const selectedStudent = studentsList.find(student => student.name.toLowerCase() === student_name.toLowerCase());
+    if (!selectedStudent) {
+      alert('Choose a student from the school list. If the student is missing, contact the administrator to add them.');
+      studentNameInput.focus();
+      return;
+    }
+
     const class_date = classDateInput.value;
     const class_type = classTypeSelect.value;
+    const lesson_category = lessonCategorySelect.value;
     const makeup_date = (class_type === 'Make-up Class') ? makeupDateInput.value : null;
     const makeup_month = makeup_date ? makeup_date.slice(0, 7) : null;
 
@@ -366,11 +438,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const learner_observation = document.getElementById('learnerObservation').value.trim();
     const other_feedback = document.getElementById('otherFeedback').value.trim();
 
+    const existingSameDay = await checkSameDayDuplicate(tutor_name, selectedStudent.id, class_date);
+    if (existingSameDay.length > 0) {
+      const topics = existingSameDay.map(r => r.topic).filter(Boolean).join(', ');
+      const proceed = confirm(
+        `You already submitted ${existingSameDay.length} report(s) for ${selectedStudent.name} on ${class_date}${topics ? ` (${topics})` : ''}.\n\nClick OK to confirm a second class took place today, or Cancel to review the date.`
+      );
+      if (!proceed) return;
+    }
+
     const payload = {
       tutor_name,
       student_name,
+      student_id: selectedStudent.id,
       class_date,
       class_type,
+      lesson_category,
       makeup_date: makeup_date || null,
       makeup_month: makeup_month || null,
       subject,
@@ -386,54 +469,30 @@ document.addEventListener('DOMContentLoaded', () => {
     submitBtn.textContent = 'Submitting Report...';
 
     try {
-      // Write data directly to Supabase cloud table 'reports'
       const { data, error } = await supabase
         .from('reports')
-        .insert([payload]);
+        .insert([payload])
+        .select('id')
+        .single();
 
       if (error) {
         throw new Error(error.message || 'Failed to submit report. Please try again.');
       }
 
-      // Save tutor name in localStorage to auto-select on return
-      localStorage.setItem('lastSelectedTutor', tutor_name);
-
-      // If email copy requested and tutor email is available, dispatch email via Google Webhook
-      if (emailCopyCheckbox && emailCopyCheckbox.checked && selectedTutorEmail && window.MAILER_WEBHOOK_URL) {
-        try {
-          const emailSubjectLine = `Lesson Report Receipt — ${student_name || 'Class'} (${class_date || 'Today'})`;
-          const htmlBody = buildReceiptEmailHtml({
-            tutor_name,
-            student_name,
-            class_date,
-            subject,
-            topic,
-            assignment_given,
-            assignment_details,
-            learner_observation,
-            other_feedback
-          });
-
-          // Asynchronously dispatch email copy via Google Webhook (non-blocking)
-          fetch(window.MAILER_WEBHOOK_URL, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              to: selectedTutorEmail,
-              subject: emailSubjectLine,
-              htmlBody
-            })
-          }).catch(emailErr => {
-            console.warn('Email dispatch notice (report was safely saved):', emailErr);
-          });
-        } catch (e) {
-          console.warn('Email trigger error:', e);
-        }
+      const { error: mailError } = await supabase.functions.invoke('send-parent-report', {
+        body: { report_id: data.id, tutor_copy: emailCopyCheckbox?.checked === true }
+      });
+      if (mailError) {
+        const { error: statusError } = await supabase.rpc('mark_my_report_email_failed', {
+          p_report_id: data.id
+        });
+        if (statusError) console.error('Unable to record parent email failure:', statusError.message);
+        console.warn('Parent report email failed after report save:', mailError.message);
+        window.location.href = 'success.html?email=failed';
+        return;
       }
 
-      // Redirect to success page
-      window.location.href = 'success.html';
+      window.location.href = 'success.html?email=sent';
 
     } catch (err) {
       alert(err.message);
@@ -444,6 +503,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Initial load
-  loadTutors();
+  // Restore an existing login and react immediately when magic-link auth completes.
+  supabase.auth.onAuthStateChange((event, session) => {
+    if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') && session?.user && !tutorUser) {
+      loadTutorProfile().catch(error => {
+        console.error('Unable to load tutor session:', error);
+        signInMessage.textContent = error.message || 'Unable to load your tutor account.';
+      });
+    }
+  });
+
+  loadTutorProfile().catch(error => {
+    console.error('Unable to load tutor session:', error);
+    signInMessage.textContent = error.message || 'Unable to load your tutor account.';
+  });
 });
