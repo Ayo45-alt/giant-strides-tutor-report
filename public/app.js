@@ -11,14 +11,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const signInEmail = document.getElementById('tutorSignInEmail');
   const signInButton = document.getElementById('tutorSignInButton');
   const signInMessage = document.getElementById('tutorSignInMessage');
+  const scheduleOnboardingCard = document.getElementById('tutorScheduleOnboardingCard');
+  const scheduleOnboardingForm = document.getElementById('tutorScheduleOnboardingForm');
+  const scheduleOnboardingStudents = document.getElementById('tutorScheduleOnboardingStudents');
+  const scheduleOnboardingStartDate = document.getElementById('onboardingScheduleStartDate');
+  const scheduleOnboardingStatus = document.getElementById('tutorScheduleOnboardingStatus');
+  const submitScheduleOnboardingButton = document.getElementById('submitScheduleOnboardingButton');
   const reportCard = document.getElementById('tutorReportCard');
+  const lessonScheduleApprovalNotice = document.getElementById('lessonScheduleApprovalNotice');
   const signedInTutorName = document.getElementById('signedInTutorName');
   const signOutButton = document.getElementById('tutorSignOutButton');
-  const studentNameInput = document.getElementById('studentName');
+  const lessonSlotSelect = document.getElementById('lessonSlot');
+  const lessonSlotSummary = document.getElementById('lessonSlotSummary');
   const classDateInput = document.getElementById('classDate');
   const duplicateClassWarning = document.getElementById('duplicateClassWarning');
   const classTypeSelect = document.getElementById('classType');
-  const lessonCategorySelect = document.getElementById('lessonCategory');
   const makeupDateGroup = document.getElementById('makeupDateGroup');
   const makeupDateInput = document.getElementById('makeupDate');
   const assignmentYes = document.getElementById('assignmentYes');
@@ -33,7 +40,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let selectedTutorEmail = '';
   let tutorUser = null;
   let tutorRecordId = null;
-  let studentsList = [];
+  let lessonSlots = [];
+  const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
   function updateEmailNotice() {
     if (emailCopyCheckbox && emailCopyCheckbox.checked) {
@@ -52,46 +60,74 @@ document.addEventListener('DOMContentLoaded', () => {
     emailCopyCheckbox.addEventListener('change', updateEmailNotice);
   }
 
-  async function checkSameDayDuplicate(tutorName, studentId, classDate) {
-    if (!tutorName || !studentId || !classDate) return [];
-    const { data, error } = await supabase
+  async function checkScheduledOccurrenceDuplicate(slotId, scheduledDate) {
+    if (!slotId || !scheduledDate) return [];
+    const [classDateResult, makeupDateResult] = await Promise.all([
+      supabase
       .from('reports')
       .select('id, topic, class_type')
-      .eq('tutor_name', tutorName)
+        .eq('lesson_slot_id', slotId)
+        .eq('class_date', scheduledDate),
+      supabase
+        .from('reports')
+        .select('id, topic, class_type')
+        .eq('lesson_slot_id', slotId)
+        .eq('makeup_date', scheduledDate)
+    ]);
+    if (classDateResult.error) throw classDateResult.error;
+    if (makeupDateResult.error) throw makeupDateResult.error;
+    return [...(classDateResult.data || []), ...(makeupDateResult.data || [])];
+  }
+
+  async function checkStudentDateReports(studentId, classDate) {
+    if (!studentId || !classDate) return [];
+    const { data, error } = await supabase
+      .from('reports')
+      .select('id, subject, class_type')
       .eq('student_id', studentId)
       .eq('class_date', classDate);
-    if (error) {
-      console.warn('Duplicate check skipped:', error.message);
-      return [];
-    }
+
+    if (error) throw error;
     return data || [];
   }
 
   async function updateDuplicateWarning() {
     if (!duplicateClassWarning) return;
-    const tutorName = tutorInput.value.trim();
-    const studentName = studentNameInput.value.trim();
-    const classDate = classDateInput.value;
-    const matchedStudent = studentsList.find(s => s.name.toLowerCase() === studentName.toLowerCase());
+    const selectedSlot = lessonSlots.find(slot => slot.id === lessonSlotSelect.value);
+    const scheduledDate = classTypeSelect.value === 'Make-up Class'
+      ? makeupDateInput.value
+      : classDateInput.value;
 
-    if (!tutorName || !matchedStudent || !classDate) {
+    if (!selectedSlot || !scheduledDate) {
       duplicateClassWarning.style.display = 'none';
       duplicateClassWarning.textContent = '';
       return;
     }
 
-    const existing = await checkSameDayDuplicate(tutorName, matchedStudent.id, classDate);
-    if (existing.length > 0) {
-      const topics = existing.map(r => r.topic).filter(Boolean).join(', ');
-      duplicateClassWarning.textContent = `Heads up: You already submitted ${existing.length} report(s) for ${matchedStudent.name} on ${classDate}${topics ? ` (${topics})` : ''}. You can still submit if a second class took place today.`;
+    try {
+      const existing = await checkScheduledOccurrenceDuplicate(selectedSlot.id, scheduledDate);
+      if (existing.length > 0) {
+        duplicateClassWarning.textContent = `A report already exists for ${selectedSlot.student_name} — ${selectedSlot.subject} on the scheduled date ${scheduledDate}. This scheduled occurrence can only be reported once.`;
+        duplicateClassWarning.style.display = 'block';
+      } else {
+        duplicateClassWarning.style.display = 'none';
+        duplicateClassWarning.textContent = '';
+      }
+    } catch (error) {
+      duplicateClassWarning.textContent = `Could not check for an existing report: ${error.message}. The database will still reject a duplicate scheduled lesson.`;
       duplicateClassWarning.style.display = 'block';
-    } else {
-      duplicateClassWarning.style.display = 'none';
-      duplicateClassWarning.textContent = '';
     }
   }
 
-  studentNameInput.addEventListener('change', updateDuplicateWarning);
+  lessonSlotSelect.addEventListener('change', () => {
+    const selectedSlot = lessonSlots.find(slot => slot.id === lessonSlotSelect.value);
+    lessonSlotSummary.textContent = selectedSlot
+      ? `${selectedSlot.student_name} — ${selectedSlot.subject} · ${selectedSlot.lesson_category} · Every ${weekdayNames[selectedSlot.weekday]}`
+      : '';
+    updateDuplicateWarning();
+  });
+  classTypeSelect.addEventListener('change', updateDuplicateWarning);
+  makeupDateInput.addEventListener('change', updateDuplicateWarning);
   classDateInput.addEventListener('change', updateDuplicateWarning);
 
   // Set default class date to today
@@ -150,43 +186,277 @@ document.addEventListener('DOMContentLoaded', () => {
       tutorInput.value = tutor.name;
       selectedTutorEmail = tutor.email || user.email || '';
       signedInTutorName.textContent = tutor.name;
-      await loadStudents();
+      await loadTutorLessonSlots();
+      const needsScheduleOnboarding = await loadTutorScheduleOnboarding();
       signInCard.style.display = 'none';
-      reportCard.style.display = 'block';
+      scheduleOnboardingCard.style.display = needsScheduleOnboarding ? 'block' : 'none';
+      reportCard.style.display = needsScheduleOnboarding ? 'none' : 'block';
       updateEmailNotice();
     } finally {
       profileLoadInFlight = false;
     }
   }
 
-  async function loadStudents() {
-    const { data, error } = await supabase
-      .from('students')
-      .select('id, name')
-      .eq('active', true)
-      .order('name', { ascending: true });
-    if (error) throw error;
+  async function loadTutorLessonSlots() {
+    const { data: slots, error: slotsError } = await supabase
+      .from('tutor_lesson_slots')
+      .select('id, assignment_id, student_id, subject, lesson_category, weekday, effective_from, effective_to, status')
+      .eq('tutor_id', tutorRecordId)
+      .order('subject', { ascending: true });
+    if (slotsError) throw slotsError;
 
-    studentsList = data || [];
-    const placeholderText = studentsList.length === 0
-      ? 'No students currently assigned to your account'
-      : 'Select an assigned student...';
+    const todayDate = new Date().toISOString().split('T')[0];
+    const allSlots = slots || [];
+    const currentSlots = allSlots.filter(slot => slot.status === 'approved'
+      && (!slot.effective_to || slot.effective_to >= todayDate));
+    const pendingSlots = allSlots.filter(slot => slot.status === 'pending');
+    const studentIds = [...new Set(currentSlots.map(slot => slot.student_id))];
+    let studentsById = new Map();
+    if (studentIds.length) {
+      const { data: students, error: studentsError } = await supabase
+        .from('students')
+        .select('id, name')
+        .in('id', studentIds)
+        .eq('active', true);
+      if (studentsError) throw studentsError;
+      studentsById = new Map((students || []).map(student => [student.id, student.name]));
+    }
+
+    lessonSlots = currentSlots
+      .filter(slot => studentsById.has(slot.student_id))
+      .map(slot => ({ ...slot, student_name: studentsById.get(slot.student_id) }))
+      .sort((left, right) => left.student_name.localeCompare(right.student_name)
+        || left.subject.localeCompare(right.subject)
+        || left.weekday - right.weekday);
+
+    const placeholderText = lessonSlots.length === 0
+      ? 'No saved lesson schedules. Add one in the Tutor Portal.'
+      : 'Select a saved lesson...';
     const placeholderOption = document.createElement('option');
     placeholderOption.value = '';
     placeholderOption.disabled = true;
     placeholderOption.selected = true;
     placeholderOption.textContent = placeholderText;
 
-    studentNameInput.replaceChildren(
+    lessonSlotSelect.replaceChildren(
       placeholderOption,
-      ...studentsList.map(student => {
+      ...lessonSlots.map(slot => {
         const option = document.createElement('option');
-        option.value = student.name;
-        option.textContent = student.name;
+        option.value = slot.id;
+        option.textContent = `${slot.student_name} — ${slot.subject} (${weekdayNames[slot.weekday]}, ${slot.lesson_category})`;
         return option;
       })
     );
+
+    if (lessonScheduleApprovalNotice) {
+      lessonScheduleApprovalNotice.style.display = pendingSlots.length ? 'block' : 'none';
+      lessonScheduleApprovalNotice.textContent = pendingSlots.length
+        ? 'This schedule is not active yet. Refresh after the schedule update has been applied.'
+        : '';
+    }
   }
+
+  function createOnboardingScheduleRow(subject = '') {
+    return `
+      <div class="onboarding-schedule-row" style="padding: 0.9rem; margin-top: 0.75rem; border: 1px solid var(--border); border-radius: 8px;">
+        <div class="form-group">
+          <label>Subject / skill</label>
+          <input type="text" data-onboarding-subject maxlength="150" required placeholder="e.g. Mathematics" value="${escapeHtml(subject)}">
+        </div>
+        <div class="form-group">
+          <label>Lesson category</label>
+          <select data-onboarding-category required>
+            <option value="Individual">Individual</option>
+            <option value="GCSE">GCSE</option>
+            <option value="Group">Group</option>
+          </select>
+        </div>
+        <fieldset class="form-group" style="border: 0; padding: 0; margin: 0 0 0.5rem;">
+          <legend style="font-weight: 600; margin-bottom: 0.5rem;">Regular weekday(s)</legend>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.65rem;">
+            ${[1, 2, 3, 4, 5, 6, 0].map(day => `
+              <label><input type="checkbox" data-onboarding-weekday value="${day}"> ${weekdayNames[day]}</label>
+            `).join('')}
+          </div>
+        </fieldset>
+        <button type="button" class="btn btn-outline" data-remove-onboarding-schedule style="display: none; width: auto; padding: 0.35rem 0.65rem;">Remove subject</button>
+      </div>
+    `;
+  }
+
+  async function loadTutorScheduleOnboarding() {
+    const { data: assignments, error: assignmentsError } = await supabase
+      .from('tutor_student_assignments')
+      .select('id, student_id, assignment_type, subject_suggestions')
+      .eq('tutor_id', tutorRecordId)
+      .eq('active', true);
+    if (assignmentsError) throw assignmentsError;
+
+    const activeAssignments = assignments || [];
+    if (!activeAssignments.length) {
+      scheduleOnboardingStudents.replaceChildren();
+      return false;
+    }
+
+    const studentIds = [...new Set(activeAssignments.map(assignment => assignment.student_id))];
+    const [{ data: students, error: studentsError }, { data: slots, error: slotsError }] = await Promise.all([
+      supabase
+        .from('students')
+        .select('id, name')
+        .in('id', studentIds)
+        .eq('active', true),
+      supabase
+        .from('tutor_lesson_slots')
+        .select('assignment_id, status, effective_to')
+        .eq('tutor_id', tutorRecordId)
+        .in('assignment_id', activeAssignments.map(assignment => assignment.id))
+    ]);
+    if (studentsError) throw studentsError;
+    if (slotsError) throw slotsError;
+
+    const studentById = new Map((students || []).map(student => [student.id, student]));
+    const todayDate = new Date().toISOString().split('T')[0];
+    const configuredAssignmentIds = new Set((slots || [])
+      .filter(slot => slot.status === 'pending'
+        || (slot.status === 'approved' && (!slot.effective_to || slot.effective_to >= todayDate)))
+      .map(slot => slot.assignment_id));
+    const missingSchedules = activeAssignments
+      .filter(assignment => studentById.has(assignment.student_id)
+        && !configuredAssignmentIds.has(assignment.id))
+      .map(assignment => ({
+        ...assignment,
+        student_name: studentById.get(assignment.student_id).name,
+        subject_suggestions: (assignment.subject_suggestions || [])
+          .map(subject => String(subject).trim())
+          .filter(Boolean)
+      }))
+      .sort((left, right) => left.student_name.localeCompare(right.student_name));
+
+    if (!missingSchedules.length) {
+      scheduleOnboardingStudents.replaceChildren();
+      return false;
+    }
+
+    scheduleOnboardingStudents.innerHTML = missingSchedules.map(assignment => `
+      <section data-onboarding-assignment="${escapeHtml(assignment.id)}"
+        data-onboarding-student="${escapeHtml(assignment.student_id)}"
+        style="padding: 1rem; margin-bottom: 1rem; border: 1px solid var(--border); border-radius: 10px;">
+        <h3 style="margin-bottom: 0.5rem; color: var(--primary);">${escapeHtml(assignment.student_name)}</h3>
+      <div data-onboarding-schedule-rows>${(assignment.subject_suggestions.length
+        ? assignment.subject_suggestions
+        : ['']).map(subject => createOnboardingScheduleRow(subject)).join('')}</div>
+        <button type="button" class="btn btn-outline" data-add-onboarding-schedule
+          style="width: auto; margin-top: 0.75rem; padding: 0.4rem 0.7rem;">Add another subject</button>
+      </section>
+    `).join('');
+    scheduleOnboardingStudents.querySelectorAll('[data-onboarding-assignment]').forEach(assignmentCard => {
+      const rows = assignmentCard.querySelector('[data-onboarding-schedule-rows]');
+      if (rows.querySelectorAll('.onboarding-schedule-row').length > 1) {
+      rows.querySelectorAll('[data-remove-onboarding-schedule]')
+        .forEach(button => { button.style.display = 'inline-flex'; });
+      }
+    });
+    return true;
+  }
+
+  const onboardingToday = new Date().toISOString().split('T')[0];
+  scheduleOnboardingStartDate.value = onboardingToday;
+  scheduleOnboardingStartDate.min = onboardingToday;
+
+  scheduleOnboardingStudents.addEventListener('click', event => {
+    const addButton = event.target.closest('[data-add-onboarding-schedule]');
+    if (addButton) {
+      const assignmentCard = addButton.closest('[data-onboarding-assignment]');
+      const rows = assignmentCard.querySelector('[data-onboarding-schedule-rows]');
+      rows.insertAdjacentHTML('beforeend', createOnboardingScheduleRow());
+      const removeButtons = rows.querySelectorAll('[data-remove-onboarding-schedule]');
+      removeButtons.forEach(button => { button.style.display = 'inline-flex'; });
+      return;
+    }
+
+    const removeButton = event.target.closest('[data-remove-onboarding-schedule]');
+    if (removeButton) {
+      const rows = removeButton.closest('[data-onboarding-schedule-rows]');
+      removeButton.closest('.onboarding-schedule-row').remove();
+      if (rows.querySelectorAll('.onboarding-schedule-row').length === 1) {
+        rows.querySelector('[data-remove-onboarding-schedule]').style.display = 'none';
+      }
+    }
+  });
+
+  scheduleOnboardingForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const scheduleRows = [];
+    const uniqueOccurrences = new Set();
+    const effectiveFrom = scheduleOnboardingStartDate.value;
+
+    for (const assignmentCard of scheduleOnboardingStudents.querySelectorAll('[data-onboarding-assignment]')) {
+      const assignmentId = assignmentCard.dataset.onboardingAssignment;
+      const studentId = assignmentCard.dataset.onboardingStudent;
+      const subjectRows = assignmentCard.querySelectorAll('.onboarding-schedule-row');
+      if (!subjectRows.length) {
+        scheduleOnboardingStatus.textContent = 'Add at least one subject for every student shown.';
+        return;
+      }
+
+      for (const subjectRow of subjectRows) {
+        const subject = subjectRow.querySelector('[data-onboarding-subject]').value.trim();
+        const lessonCategory = subjectRow.querySelector('[data-onboarding-category]').value;
+        const weekdays = [...subjectRow.querySelectorAll('[data-onboarding-weekday]:checked')]
+          .map(input => Number(input.value));
+        if (!subject || !weekdays.length) {
+          scheduleOnboardingStatus.textContent = 'Enter a subject and select at least one weekday for every schedule.';
+          return;
+        }
+
+        for (const weekday of weekdays) {
+          const uniqueKey = `${assignmentId}|${subject.toLowerCase()}|${weekday}`;
+          if (uniqueOccurrences.has(uniqueKey)) {
+            scheduleOnboardingStatus.textContent = `You listed ${subject} more than once for the same weekday. Combine the weekdays or remove the duplicate.`;
+            return;
+          }
+          uniqueOccurrences.add(uniqueKey);
+          scheduleRows.push({
+            assignment_id: assignmentId,
+            student_id: studentId,
+            tutor_id: tutorRecordId,
+            subject,
+            lesson_category: lessonCategory,
+            weekday,
+            effective_from: effectiveFrom,
+            status: 'approved',
+            notes: 'Submitted during first sign-in schedule setup'
+          });
+        }
+      }
+    }
+
+    if (!scheduleRows.length) {
+      scheduleOnboardingStatus.textContent = 'No schedules to save. Add each subject and its regular weekday(s).';
+      return;
+    }
+
+    submitScheduleOnboardingButton.disabled = true;
+    scheduleOnboardingStatus.style.color = 'var(--text-muted)';
+    scheduleOnboardingStatus.textContent = 'Saving your schedules...';
+    try {
+      const { error } = await supabase.from('tutor_lesson_slots').insert(scheduleRows);
+      if (error) throw error;
+
+      await loadTutorLessonSlots();
+      scheduleOnboardingCard.style.display = 'none';
+      reportCard.style.display = 'block';
+      scheduleOnboardingStatus.style.color = 'var(--success)';
+      scheduleOnboardingStatus.textContent = '';
+    } catch (error) {
+      scheduleOnboardingStatus.style.color = 'var(--danger)';
+      scheduleOnboardingStatus.textContent = error.code === '23505'
+        ? 'A matching schedule already exists for one of these subjects and weekdays. Refresh the page and check your schedule list.'
+        : error.message || 'Unable to save schedules. Please try again.';
+    } finally {
+      submitScheduleOnboardingButton.disabled = false;
+    }
+  });
 
   signInForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -214,9 +484,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     tutorUser = null;
     tutorInput.value = '';
-    studentsList = [];
-    studentNameInput.replaceChildren();
+    lessonSlots = [];
+    lessonSlotSelect.replaceChildren();
     signInCard.style.display = 'block';
+    scheduleOnboardingCard.style.display = 'none';
     reportCard.style.display = 'none';
   });
 
@@ -410,18 +681,18 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const tutor_name = tutorInput.value.trim();
-    const student_name = studentNameInput.value.trim();
-    const selectedStudent = studentsList.find(student => student.name.toLowerCase() === student_name.toLowerCase());
-    if (!selectedStudent) {
-      alert('Choose a student from the school list. If the student is missing, contact the administrator to add them.');
-      studentNameInput.focus();
+    const selectedSlot = lessonSlots.find(slot => slot.id === lessonSlotSelect.value);
+    if (!selectedSlot) {
+      alert('Choose a saved recurring lesson. If it is missing, add the schedule in the Tutor Portal.');
+      lessonSlotSelect.focus();
       return;
     }
 
+    const tutor_name = tutorInput.value.trim();
+    const student_name = selectedSlot.student_name;
     const class_date = classDateInput.value;
     const class_type = classTypeSelect.value;
-    const lesson_category = lessonCategorySelect.value;
+    const lesson_category = selectedSlot.lesson_category;
     const makeup_date = (class_type === 'Make-up Class') ? makeupDateInput.value : null;
     const makeup_month = makeup_date ? makeup_date.slice(0, 7) : null;
 
@@ -431,26 +702,45 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const subject = document.getElementById('subject').value.trim();
+    const subject = selectedSlot.subject;
     const topic = document.getElementById('topic').value.trim();
     const assignment_given = form.querySelector('input[name="assignmentGiven"]:checked').value;
     const assignment_details = assignmentDetails.value.trim();
     const learner_observation = document.getElementById('learnerObservation').value.trim();
     const other_feedback = document.getElementById('otherFeedback').value.trim();
 
-    const existingSameDay = await checkSameDayDuplicate(tutor_name, selectedStudent.id, class_date);
-    if (existingSameDay.length > 0) {
-      const topics = existingSameDay.map(r => r.topic).filter(Boolean).join(', ');
-      const proceed = confirm(
-        `You already submitted ${existingSameDay.length} report(s) for ${selectedStudent.name} on ${class_date}${topics ? ` (${topics})` : ''}.\n\nClick OK to confirm a second class took place today, or Cancel to review the date.`
-      );
-      if (!proceed) return;
+    const scheduledDate = class_type === 'Make-up Class' ? makeup_date : class_date;
+    let existingSameOccurrence;
+    try {
+      existingSameOccurrence = await checkScheduledOccurrenceDuplicate(selectedSlot.id, scheduledDate);
+    } catch (error) {
+      alert(`Could not check for a duplicate report: ${error.message}. Please try again.`);
+      return;
+    }
+    if (existingSameOccurrence.length > 0) {
+      alert(`A report already exists for ${student_name} — ${subject} on scheduled date ${scheduledDate}. Each recurring lesson can only be reported once.`);
+      return;
+    }
+
+    let existingStudentDateReports;
+    try {
+      existingStudentDateReports = await checkStudentDateReports(selectedSlot.student_id, class_date);
+    } catch (error) {
+      alert(`Could not check for another report for this student on ${class_date}: ${error.message}. Please try again.`);
+      return;
+    }
+
+    if (existingStudentDateReports.length > 0 && !confirm(
+      `${student_name} already has a report for ${class_date}. If this was a separate lesson, choose OK to submit another report.`
+    )) {
+      return;
     }
 
     const payload = {
       tutor_name,
       student_name,
-      student_id: selectedStudent.id,
+      student_id: selectedSlot.student_id,
+      lesson_slot_id: selectedSlot.id,
       class_date,
       class_type,
       lesson_category,

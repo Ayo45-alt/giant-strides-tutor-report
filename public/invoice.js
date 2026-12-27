@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const documentContainer = document.getElementById('invoiceDocument');
   const payableItems = document.getElementById('invoicePayableItems');
   const extraItems = document.getElementById('invoiceExtraItems');
+  const missedItems = document.getElementById('invoiceMissedItems');
   const deferredItems = document.getElementById('invoiceDeferredItems');
   const tutorMonthlyCountBadge = document.getElementById('tutorMonthlyCountBadge');
   const tutorStudentTally = document.getElementById('tutorStudentTally');
@@ -27,6 +28,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const sidebarTabs = document.querySelectorAll('.sidebar-tab');
   const tabContents = document.querySelectorAll('.tab-content');
   const tutorAssignedStudentsList = document.getElementById('tutorAssignedStudentsList');
+  const tutorScheduleRequestForm = document.getElementById('tutorScheduleRequestForm');
+  const scheduleAssignmentSelect = document.getElementById('scheduleAssignmentSelect');
+  const scheduleSubjectInput = document.getElementById('scheduleSubjectInput');
+  const scheduleCategorySelect = document.getElementById('scheduleCategorySelect');
+  const scheduleEffectiveFrom = document.getElementById('scheduleEffectiveFrom');
+  const scheduleRequestNote = document.getElementById('scheduleRequestNote');
+  const submitScheduleRequestBtn = document.getElementById('submitScheduleRequestBtn');
+  const scheduleRequestStatus = document.getElementById('scheduleRequestStatus');
+  const tutorLessonSlotsList = document.getElementById('tutorLessonSlotsList');
   const portalRequestStudentForm = document.getElementById('portalRequestStudentForm');
   const reqStudentNameInput = document.getElementById('reqStudentNameInput');
   const reqAssignmentType = document.getElementById('reqAssignmentType');
@@ -41,6 +51,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const tutorCurrentTabLabel = document.getElementById('tutorCurrentTabLabel');
   let signedInTutorNameValue = '';
   let signedInTutorId = null;
+  let tutorAssignmentRows = [];
+  const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
   function closeTutorDrawer() {
     if (tutorSidebar) tutorSidebar.classList.remove('open');
@@ -172,14 +184,15 @@ document.addEventListener('DOMContentLoaded', () => {
         loadTutorAssignedStudents(),
         loadTutorAssignmentRequests()
       ]);
+      await loadTutorLessonSlots();
     } finally {
       sessionRestoreInFlight = false;
     }
   }
 
-  function renderItems(rows, container, includeAmount, includeNote) {
+  function renderItems(rows, container, includeAmount, includeNote, includeDetails) {
     if (rows.length === 0) {
-      const cellCount = includeNote ? 6 : (includeAmount ? 6 : 4);
+      const cellCount = includeNote ? 7 : (includeAmount ? (includeDetails ? 8 : 7) : 5);
       container.innerHTML = `<tr><td colspan="${cellCount}" style="text-align: center; color: var(--text-muted);">No classes in this section.</td></tr>`;
       return;
     }
@@ -188,11 +201,12 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr>
         <td data-label="Date">${formatDate(item.class_date)}</td>
         <td data-label="Student">${escapeHtml(item.student_name)}</td>
+        <td data-label="Subject">${escapeHtml(item.subject)}</td>
         <td data-label="Class type">${escapeHtml(item.class_type)}</td>
         ${includeNote
           ? `<td data-label="Category">${escapeHtml(item.lesson_category)}</td><td data-label="Rate">${formatMoney(item.rate)}</td><td data-label="Reason">${escapeHtml(item.note || 'Not payable.')}</td>`
           : includeAmount
-          ? `<td data-label="Category">${escapeHtml(item.lesson_category)}</td><td data-label="Rate">${formatMoney(item.rate)}</td><td data-label="Amount">${formatMoney(item.amount)}</td>`
+          ? `<td data-label="Category">${escapeHtml(item.lesson_category)}</td><td data-label="Rate">${formatMoney(item.rate)}</td><td data-label="Amount">${formatMoney(item.amount)}</td>${includeDetails ? `<td data-label="Details">${escapeHtml(item.note || 'Scheduled lesson')}</td>` : ''}`
           : `<td data-label="Rate">${formatMoney(item.rate)}</td>`}
       </tr>
     `).join('');
@@ -246,7 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     generateButton.disabled = true;
-    status.textContent = 'Generating invoice from your submitted reports...';
+    status.textContent = 'Checking your reports against approved lesson schedules...';
     documentContainer.style.display = 'none';
 
     try {
@@ -273,10 +287,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const rows = items || [];
       const payable = rows.filter(item => item.item_status === 'payable');
       const extra = rows.filter(item => item.item_status === 'extra');
+      const missed = rows.filter(item => item.item_status === 'missed');
       const deferred = rows.filter(item => item.item_status === 'deferred');
 
-      renderItems(payable, payableItems, true, false);
+      renderItems(payable, payableItems, true, false, true);
       renderItems(extra, extraItems, true, true);
+      renderItems(missed, missedItems, false, true);
       renderItems(deferred, deferredItems, false, false);
 
       const [year, monthNumber] = month.split('-').map(Number);
@@ -286,11 +302,12 @@ document.addEventListener('DOMContentLoaded', () => {
         new Date(invoice.generated_at).toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' });
       document.getElementById('invoiceTotal').textContent = formatMoney(invoice.total_amount);
       document.getElementById('invoiceExtraSection').style.display = extra.length ? 'block' : 'none';
+      document.getElementById('invoiceMissedSection').style.display = missed.length ? 'block' : 'none';
       document.getElementById('invoiceDeferredSection').style.display = deferred.length ? 'block' : 'none';
       documentContainer.style.display = 'block';
       status.textContent = rows.length
-        ? 'Invoice generated from your saved class reports.'
-        : 'No reports were found for this month; the invoice total is zero.';
+        ? `Schedule-checked invoice generated: ${payable.length} payable, ${extra.length} unpaid extra, ${missed.length} unreported, ${deferred.length} deferred.`
+        : 'No approved scheduled lessons or reports were found for this month; the invoice total is zero.';
     } catch (error) {
       status.textContent = error.message || 'Unable to generate your invoice.';
     } finally {
@@ -332,29 +349,152 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function loadTutorAssignedStudents() {
     if (!tutorAssignedStudentsList) return;
-    const { data, error } = await supabase
-      .from('students')
-      .select('id, name')
-      .eq('active', true)
-      .order('name', { ascending: true });
+    const { data: assignments, error } = await supabase
+      .from('tutor_student_assignments')
+      .select('id, student_id, assignment_type')
+      .eq('tutor_id', signedInTutorId)
+      .eq('active', true);
 
     if (error) {
       tutorAssignedStudentsList.innerHTML = `<p style="padding: 1rem; color: var(--danger);">${escapeHtml(error.message)}</p>`;
       return;
     }
 
-    const students = data || [];
-    if (students.length === 0) {
+    const activeAssignments = assignments || [];
+    if (activeAssignments.length === 0) {
+      tutorAssignmentRows = [];
+      scheduleAssignmentSelect?.replaceChildren(new Option('No active student assignments', ''));
       tutorAssignedStudentsList.innerHTML = '<p style="padding: 1rem; color: var(--text-muted); font-size: 0.88rem;">No students currently assigned to your roster.</p>';
       return;
     }
 
-    tutorAssignedStudentsList.innerHTML = students.map(s => `
+    const studentIds = [...new Set(activeAssignments.map(assignment => assignment.student_id))];
+    const { data: students, error: studentsError } = await supabase
+      .from('students')
+      .select('id, name')
+      .in('id', studentIds)
+      .eq('active', true)
+      .order('name', { ascending: true });
+    if (studentsError) {
+      tutorAssignedStudentsList.innerHTML = `<p style="padding: 1rem; color: var(--danger);">${escapeHtml(studentsError.message)}</p>`;
+      return;
+    }
+
+    const studentById = new Map((students || []).map(student => [student.id, student]));
+    tutorAssignmentRows = activeAssignments
+      .filter(assignment => studentById.has(assignment.student_id))
+      .map(assignment => ({
+        ...assignment,
+        student_name: studentById.get(assignment.student_id).name
+      }))
+      .sort((left, right) => left.student_name.localeCompare(right.student_name));
+
+    const assignmentPlaceholder = new Option('Select an assigned student...', '');
+    assignmentPlaceholder.disabled = true;
+    assignmentPlaceholder.selected = true;
+    scheduleAssignmentSelect?.replaceChildren(
+      assignmentPlaceholder,
+      ...tutorAssignmentRows.map(assignment => new Option(
+        `${assignment.student_name} (${assignment.assignment_type === 'cover' ? 'Cover' : 'Regular'})`,
+        assignment.id
+      ))
+    );
+
+    const uniqueStudents = [...new Map(tutorAssignmentRows.map(row => [row.student_id, row])).values()];
+    tutorAssignedStudentsList.innerHTML = uniqueStudents.map(s => `
       <div class="tutor-list-item">
-        <strong>${escapeHtml(s.name)}</strong>
+        <strong>${escapeHtml(s.student_name)}</strong>
         <span class="tag tag-yes">Assigned</span>
       </div>
     `).join('');
+  }
+
+  async function loadTutorLessonSlots() {
+    if (!tutorLessonSlotsList || !signedInTutorId) return;
+    const { data, error } = await supabase
+      .from('tutor_lesson_slots')
+      .select('id, student_id, subject, lesson_category, weekday, effective_from, effective_to, status, notes')
+      .eq('tutor_id', signedInTutorId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      tutorLessonSlotsList.innerHTML = `<p style="padding: 1rem; color: var(--danger); font-size: 0.85rem;">Unable to load lesson schedules: ${escapeHtml(error.message)}</p>`;
+      return;
+    }
+
+    const studentNames = new Map(tutorAssignmentRows.map(assignment => [assignment.student_id, assignment.student_name]));
+    const rows = data || [];
+    tutorLessonSlotsList.innerHTML = rows.length
+      ? rows.map(slot => `
+          <div class="tutor-list-item">
+            <div style="display: flex; flex-direction: column; gap: 0.15rem;">
+              <strong>${escapeHtml(studentNames.get(slot.student_id) || 'Student assignment ended')} — ${escapeHtml(slot.subject)}</strong>
+              <span style="font-size: 0.8rem; color: var(--text-muted);">${weekdayNames[slot.weekday]} · ${escapeHtml(slot.lesson_category)} · From ${formatDate(slot.effective_from)}${slot.effective_to ? ` to ${formatDate(slot.effective_to)}` : ''}</span>
+              ${slot.notes ? `<span style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(slot.notes)}</span>` : ''}
+            </div>
+            <span class="tag ${slot.status === 'approved' ? 'tag-yes' : slot.status === 'dismissed' ? 'tag tag-no' : 'tag tag-makeup'}">${escapeHtml(slot.status === 'approved' ? 'Saved' : slot.status)}</span>
+          </div>
+        `).join('')
+      : '<p style="padding: 1rem; color: var(--text-muted); font-size: 0.88rem;">No lesson schedules saved yet.</p>';
+  }
+
+  if (tutorScheduleRequestForm) {
+    const todayDate = new Date().toISOString().split('T')[0];
+    scheduleEffectiveFrom.value = todayDate;
+    scheduleEffectiveFrom.min = todayDate;
+
+    tutorScheduleRequestForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const assignment = tutorAssignmentRows.find(row => row.id === scheduleAssignmentSelect.value);
+      const weekdays = [...tutorScheduleRequestForm.querySelectorAll('input[name="scheduleWeekday"]:checked')]
+        .map(input => Number(input.value));
+
+      if (!assignment) {
+        scheduleRequestStatus.style.color = 'var(--danger)';
+        scheduleRequestStatus.textContent = 'Choose a student currently assigned to you.';
+        return;
+      }
+      if (weekdays.length === 0) {
+        scheduleRequestStatus.style.color = 'var(--danger)';
+        scheduleRequestStatus.textContent = 'Select at least one regular weekday.';
+        return;
+      }
+
+      submitScheduleRequestBtn.disabled = true;
+      scheduleRequestStatus.style.color = 'var(--text-muted)';
+      scheduleRequestStatus.textContent = 'Saving schedule...';
+
+      try {
+        const { error: insertError } = await supabase
+          .from('tutor_lesson_slots')
+          .insert(weekdays.map(weekday => ({
+            assignment_id: assignment.id,
+            student_id: assignment.student_id,
+            tutor_id: signedInTutorId,
+            subject: scheduleSubjectInput.value.trim(),
+            lesson_category: scheduleCategorySelect.value,
+            weekday,
+            effective_from: scheduleEffectiveFrom.value,
+            status: 'approved',
+            notes: scheduleRequestNote.value.trim() || null
+          })));
+        if (insertError) throw insertError;
+
+        tutorScheduleRequestForm.reset();
+        scheduleEffectiveFrom.value = todayDate;
+        scheduleEffectiveFrom.min = todayDate;
+        scheduleRequestStatus.style.color = 'var(--success)';
+        scheduleRequestStatus.textContent = `Schedule saved and ready for reports (${weekdays.map(day => weekdayNames[day]).join(', ')}).`;
+        await loadTutorLessonSlots();
+      } catch (error) {
+        scheduleRequestStatus.style.color = 'var(--danger)';
+        scheduleRequestStatus.textContent = error.code === '23505'
+          ? 'This subject already has a schedule for one of those weekdays and start dates.'
+          : error.message || 'Unable to save the schedule.';
+      } finally {
+        submitScheduleRequestBtn.disabled = false;
+      }
+    });
   }
 
   async function loadTutorAssignmentRequests() {
@@ -366,7 +506,7 @@ document.addEventListener('DOMContentLoaded', () => {
       .order('created_at', { ascending: false });
 
     if (error) {
-      tutorMyRequestsList.innerHTML = '<p style="padding: 1rem; color: var(--text-muted); font-size: 0.85rem;">Requests will appear here once enabled.</p>';
+      tutorMyRequestsList.innerHTML = `<p style="padding: 1rem; color: var(--danger); font-size: 0.85rem;">Unable to load your requests: ${escapeHtml(error.message)}</p>`;
       return;
     }
 
@@ -380,12 +520,13 @@ document.addEventListener('DOMContentLoaded', () => {
       let statusClass = 'tag tag-makeup';
       if (r.status === 'approved') statusClass = 'tag tag-yes';
       else if (r.status === 'dismissed') statusClass = 'tag tag-no';
-      const typeLabel = r.request_type === 'cover' ? 'Temporary Cover' : 'New / Primary';
+      const typeLabel = r.request_type === 'cover' ? 'Temporary Cover' : 'Regular Student';
       return `
         <div class="tutor-list-item">
           <div style="display: flex; flex-direction: column; gap: 0.15rem;">
             <strong>${escapeHtml(r.student_name)} <span style="font-weight: 400; color: var(--text-muted); font-size: 0.82rem;">(${typeLabel})</span></strong>
             ${r.notes ? `<span style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(r.notes)}</span>` : ''}
+            <span style="font-size: 0.75rem; color: var(--text-muted);">Requested ${formatDate(r.created_at.slice(0, 10))}</span>
           </div>
           <span class="${statusClass}">${escapeHtml(r.status)}</span>
         </div>
@@ -421,7 +562,9 @@ document.addEventListener('DOMContentLoaded', () => {
         await loadTutorAssignmentRequests();
       } catch (err) {
         requestStudentStatus.style.color = 'var(--danger)';
-        requestStudentStatus.textContent = err.message || 'Unable to send request.';
+        requestStudentStatus.textContent = err.code === '23505'
+          ? 'You already have a pending request for this student and assignment type.'
+          : err.message || 'Unable to send request.';
       } finally {
         submitRequestStudentBtn.disabled = false;
       }

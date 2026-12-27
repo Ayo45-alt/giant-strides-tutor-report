@@ -157,22 +157,7 @@ CREATE POLICY reports_select_self_or_admin ON public.reports
 DROP POLICY IF EXISTS reports_insert_linked_tutor ON public.reports;
 CREATE POLICY reports_insert_linked_tutor ON public.reports
   FOR INSERT TO authenticated
-  WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.tutors
-      WHERE tutors.auth_user_id = auth.uid()
-        AND tutors.name = reports.tutor_name
-        AND tutors.status = 'active'
-    )
-    AND EXISTS (
-      SELECT 1 FROM public.students
-      WHERE students.id = reports.student_id
-        AND students.name = reports.student_name
-        AND students.active = TRUE
-    )
-    AND class_type IN ('Regular Class', 'Make-up Class')
-    AND lesson_category IN ('Individual', 'Group', 'GCSE')
-  );
+  WITH CHECK (FALSE);
 DROP POLICY IF EXISTS reports_manage_admin ON public.reports;
 CREATE POLICY reports_manage_admin ON public.reports
   FOR UPDATE TO authenticated
@@ -256,6 +241,8 @@ BEGIN
   IF v_tutor_id IS NULL THEN
     RAISE EXCEPTION 'No active tutor profile is linked to this account.';
   END IF;
+
+  RAISE EXCEPTION 'Schedule validation is not enabled. Run supabase_schedule_migration.sql before generating invoices.';
 
   INSERT INTO public.tutor_invoices (tutor_id, invoice_month)
   VALUES (v_tutor_id, v_month)

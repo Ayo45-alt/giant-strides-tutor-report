@@ -62,4 +62,10 @@ CREATE POLICY students_select_tutors_or_admin ON public.students
     )
   );
 
+-- Fail closed until the schedule migration can validate a specific approved slot.
+DROP POLICY IF EXISTS reports_insert_linked_tutor ON public.reports;
+CREATE POLICY reports_insert_linked_tutor ON public.reports
+  FOR INSERT TO authenticated
+  WITH CHECK (FALSE);
+
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.tutor_student_assignments TO authenticated;

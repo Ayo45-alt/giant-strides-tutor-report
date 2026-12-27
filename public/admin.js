@@ -21,6 +21,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const duplicateNotice = document.getElementById('duplicateNotice');
   const reportOutputArea = document.getElementById('reportOutputArea');
   const reportsEmptyState = document.getElementById('reportsEmptyState');
+  const adminInvoiceCard = document.getElementById('adminInvoiceCard');
+  const adminInvoiceStatus = document.getElementById('adminInvoiceStatus');
+  const adminInvoiceContent = document.getElementById('adminInvoiceContent');
   
   // KPI Metrics
   const kpiTotalClasses = document.getElementById('kpiTotalClasses');
@@ -123,6 +126,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let lastMissingList = [];
   let lastChecklistPeriodLabel = '';
   let studentDirectoryRows = [];
+  let tutorDirectoryLoaded = false;
+  let studentDirectoryLoaded = false;
 
   // -------------------------------------------------------------
   // AUTHENTICATION LOGIC (Supabase Auth Integration)
@@ -158,7 +163,12 @@ document.addEventListener('DOMContentLoaded', () => {
     loadTutorDropdowns();
     initializeDates();
     await Promise.all([loadTutorsDirectory(), loadStudentsDirectory()]);
-    await Promise.all([loadAssignments(), loadAssignmentRequests()]);
+    await Promise.all([
+      loadAssignments(),
+      loadAssignmentRequests(),
+      loadLessonSlotRequests(),
+      loadApprovedLessonSlots()
+    ]);
     loadMonthlyOverviewStrip(filterMonth.value);
   }
 
@@ -341,6 +351,96 @@ document.addEventListener('DOMContentLoaded', () => {
   // -------------------------------------------------------------
   // TAB 1: REPORTS SEARCH & METRICS CALCULATIONS (Supabase Query)
   // -------------------------------------------------------------
+  async function loadTutorScheduleInvoice(tutorName, month) {
+    adminInvoiceCard.style.display = 'block';
+    adminInvoiceStatus.textContent = 'Loading tutor invoice...';
+    adminInvoiceContent.innerHTML = '';
+
+    const { data: tutor, error: tutorError } = await supabase
+      .from('tutors')
+      .select('id')
+      .eq('name', tutorName)
+      .maybeSingle();
+    if (tutorError) throw tutorError;
+    if (!tutor) throw new Error('The selected tutor could not be found in the tutor directory.');
+
+    const { data: invoice, error: invoiceError } = await supabase
+      .from('tutor_invoices')
+      .select('id, total_amount, generated_at')
+      .eq('tutor_id', tutor.id)
+      .eq('invoice_month', `${month}-01`)
+      .maybeSingle();
+    if (invoiceError) throw invoiceError;
+    if (!invoice) {
+      adminInvoiceStatus.textContent = 'No invoice has been generated for this tutor and month yet. Ask the tutor to generate it from their portal.';
+      return;
+    }
+
+    const { data: items, error: itemsError } = await supabase
+      .from('tutor_invoice_items')
+      .select('report_id, schedule_slot_id, schedule_date, class_date, student_name, subject, class_type, lesson_category, amount, item_status, note')
+      .eq('invoice_id', invoice.id)
+      .order('schedule_date', { ascending: true })
+      .order('student_name', { ascending: true });
+    if (itemsError) throw itemsError;
+
+    const rows = items || [];
+    const legacyCount = rows.filter(item => item.report_id !== null && !item.schedule_slot_id).length;
+    const groups = [
+      { key: 'payable', label: 'Payable', includeAmount: true },
+      { key: 'extra', label: 'Unpaid fifth occurrence', includeAmount: true },
+      { key: 'missed', label: 'Unreported scheduled lesson', includeAmount: false },
+      { key: 'deferred', label: 'Deferred', includeAmount: false }
+    ];
+    const money = value => new Intl.NumberFormat('en-NG', {
+      style: 'currency',
+      currency: 'NGN',
+      maximumFractionDigits: 0
+    }).format(Number(value) || 0);
+
+    adminInvoiceStatus.textContent = legacyCount
+      ? `Warning: ${legacyCount} invoice line(s) do not reference an approved lesson schedule. Ask the tutor to regenerate this invoice after schedule validation is enabled.`
+      : rows.length
+        ? `Generated ${new Date(invoice.generated_at).toLocaleString('en-NG')}. Review payable, unpaid, unreported, and deferred entries below.`
+        : 'Invoice exists with no line items. Confirm the tutor has approved schedules for this month; this may also be an older invoice that needs regeneration.';
+
+    adminInvoiceContent.innerHTML = `
+      <div style="font-size: 1.15rem; font-weight: 700; margin-bottom: 1rem;">
+        Schedule-checked total: ${money(invoice.total_amount)}
+      </div>
+      ${groups.map(group => {
+        const groupItems = rows.filter(item => item.item_status === group.key);
+        if (!groupItems.length) return '';
+        return `
+          <section style="margin-top: 1rem;">
+            <h4 style="margin-bottom: 0.5rem;">${group.label} (${groupItems.length})</h4>
+            <div class="tutor-list-wrapper">
+              ${groupItems.map(item => {
+                const scheduledDate = item.schedule_date ? formatDateLabel(item.schedule_date) : '-';
+                const actualDate = item.class_date && item.class_date !== item.schedule_date
+                  ? ` · Held ${formatDateLabel(item.class_date)}`
+                  : '';
+                const amount = group.includeAmount ? money(item.amount) : '—';
+                return `
+                  <div class="tutor-list-item">
+                    <div style="min-width: 0;">
+                      <strong>${escapeHTML(item.student_name)}</strong> · ${escapeHTML(item.subject || 'Subject unavailable')}
+                      <div style="font-size: 0.8rem; color: var(--text-muted);">
+                        Scheduled ${scheduledDate}${actualDate} · ${escapeHTML(item.lesson_category || '')} · ${escapeHTML(item.class_type || '')}
+                        ${item.note ? `<br>${escapeHTML(item.note)}` : ''}
+                      </div>
+                    </div>
+                    <strong>${amount}</strong>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `;
+      }).join('')}
+    `;
+  }
+
   searchBtn.addEventListener('click', async () => {
     const tutorName = filterTutor.value;
     const month = filterMonth.value;
@@ -366,6 +466,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (error) throw error;
       currentFetchedReports = reports || [];
+      try {
+        await loadTutorScheduleInvoice(tutorName, month);
+      } catch (invoiceError) {
+        adminInvoiceCard.style.display = 'block';
+        adminInvoiceStatus.textContent = `Unable to load the schedule-checked invoice: ${invoiceError.message}`;
+        adminInvoiceContent.innerHTML = '';
+      }
 
       if (currentFetchedReports.length === 0) {
         reportOutputArea.style.display = 'none';
@@ -496,26 +603,34 @@ document.addEventListener('DOMContentLoaded', () => {
       studentTallyContainer.appendChild(tallyItem);
     });
 
-    // 3. Populate Main Detailed Table (with same-day duplicate detection)
-    const pairCounts = {};
+    // 3. Populate Main Detailed Table (duplicate detection per scheduled occurrence)
+    const occurrenceCounts = {};
+    const getOccurrenceKey = report => {
+      const scheduledDate = report.class_type === 'Make-up Class' && report.makeup_date
+        ? report.makeup_date
+        : report.class_date;
+      return report.lesson_slot_id
+        ? `slot:${report.lesson_slot_id}|${scheduledDate}`
+        : `legacy:${(report.student_name || '').trim().toLowerCase()}|${(report.subject || '').trim().toLowerCase()}|${report.class_date}`;
+    };
     reports.forEach(r => {
-      const key = `${(r.student_name || '').trim().toLowerCase()}|${r.class_date}`;
-      pairCounts[key] = (pairCounts[key] || 0) + 1;
+      const key = getOccurrenceKey(r);
+      occurrenceCounts[key] = (occurrenceCounts[key] || 0) + 1;
     });
 
     let duplicateRowCount = 0;
     reportsTableBody.innerHTML = '';
     reports.forEach(report => {
       const row = document.createElement('tr');
-      const key = `${(report.student_name || '').trim().toLowerCase()}|${report.class_date}`;
-      const isDuplicate = pairCounts[key] > 1;
+      const key = getOccurrenceKey(report);
+      const isDuplicate = occurrenceCounts[key] > 1;
       if (isDuplicate) {
         row.classList.add('duplicate-row');
         duplicateRowCount += 1;
       }
 
       const tagClass = report.assignment_given === 'Yes' ? 'tag tag-yes' : 'tag tag-no';
-      const dupBadge = isDuplicate ? '<div style="margin-top: 0.25rem;"><span class="tag tag-duplicate" style="margin-left: 0;" title="Same student and date submitted multiple times">Duplicate Date</span></div>' : '';
+      const dupBadge = isDuplicate ? '<div style="margin-top: 0.25rem;"><span class="tag tag-duplicate" style="margin-left: 0;" title="Multiple reports reference the same scheduled lesson occurrence">Duplicate Lesson</span></div>' : '';
       
       row.innerHTML = `
         <td data-label="Date" style="font-weight: 500;">${formatDateLabel(report.class_date)}</td>
@@ -567,7 +682,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (duplicateNotice) {
       if (duplicateRowCount > 0) {
-        duplicateNotice.textContent = `${duplicateRowCount} potential duplicate entries (same student & date)`;
+        duplicateNotice.textContent = `${duplicateRowCount} potential duplicate scheduled lessons`;
         duplicateNotice.style.display = 'inline-block';
       } else {
         duplicateNotice.style.display = 'none';
@@ -1345,6 +1460,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (query.error) throw query.error;
 
       existingTutorsList = query.data || [];
+      tutorDirectoryLoaded = true;
 
       if (tutorCountNumber) {
         tutorCountNumber.textContent = existingTutorsList.length;
@@ -1362,6 +1478,7 @@ document.addEventListener('DOMContentLoaded', () => {
       populateAssignmentDropdowns();
 
     } catch (err) {
+      tutorDirectoryLoaded = false;
       if (tutorCountNumber) tutorCountNumber.textContent = '0';
       tutorListContainer.innerHTML = `<p style="padding: 1.5rem; text-align: center; color: var(--danger);">${err.message}</p>`;
     } finally {
@@ -1385,9 +1502,11 @@ document.addEventListener('DOMContentLoaded', () => {
         ...student,
         guardian_email: guardianEmails.get(student.id) || ''
       }));
+      studentDirectoryLoaded = true;
       renderStudentDirectory();
       populateAssignmentDropdowns();
     } catch (error) {
+      studentDirectoryLoaded = false;
       studentDirectoryList.innerHTML = `<p style="padding: 1rem; color: var(--danger);">${escapeHTML(error.message)}</p>`;
     }
   }
@@ -1480,7 +1599,7 @@ document.addEventListener('DOMContentLoaded', () => {
       clearStudentForm();
       studentDirectoryStatus.textContent = 'Student and guardian contact saved.';
       await loadStudentsDirectory();
-      await loadAssignments();
+      await Promise.all([loadAssignments(), loadApprovedLessonSlots()]);
     } catch (error) {
       studentDirectoryStatus.textContent = error.message || 'Unable to save the student record.';
     } finally {
@@ -1616,7 +1735,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     assignmentListContainer.innerHTML = filtered.map(item => {
-      const typeLabel = item.assignment_type === 'cover' ? 'Temporary Cover' : 'Primary';
+      const typeLabel = item.assignment_type === 'cover' ? 'Temporary Cover' : 'Regular Tutor';
       const typeClass = item.assignment_type === 'cover' ? 'tag tag-makeup' : 'tag tag-regular';
       const assignedDate = item.assigned_at ? formatDateLabel(item.assigned_at.slice(0, 10)) : '-';
       const endedDate = item.ended_at ? formatDateLabel(item.ended_at.slice(0, 10)) : null;
@@ -1651,7 +1770,7 @@ document.addEventListener('DOMContentLoaded', () => {
             .update({ active: false, ended_at: new Date().toISOString() })
             .eq('id', btn.dataset.id);
           if (error) throw error;
-          await loadAssignments();
+          await Promise.all([loadAssignments(), loadApprovedLessonSlots()]);
         } catch (err) {
           alert(err.message);
         } finally {
@@ -1678,16 +1797,6 @@ document.addEventListener('DOMContentLoaded', () => {
       assignmentFormStatus.textContent = 'Saving assignment...';
 
       try {
-        if (assignmentType === 'primary') {
-          const { error: closeError } = await supabase
-            .from('tutor_student_assignments')
-            .update({ active: false, ended_at: new Date().toISOString() })
-            .eq('student_id', studentId)
-            .eq('assignment_type', 'primary')
-            .eq('active', true);
-          if (closeError) throw closeError;
-        }
-
         const { error: insertError } = await supabase
           .from('tutor_student_assignments')
           .insert([{
@@ -1707,7 +1816,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         assignNotesInput.value = '';
         assignmentFormStatus.textContent = 'Assignment saved.';
-        await loadAssignments();
+        await Promise.all([loadAssignments(), loadApprovedLessonSlots()]);
       } catch (err) {
         assignmentFormStatus.textContent = err.message || 'Unable to save assignment.';
       } finally {
@@ -1731,8 +1840,16 @@ document.addEventListener('DOMContentLoaded', () => {
       .eq('status', 'pending')
       .order('created_at', { ascending: false });
 
-    if (error || !data || data.length === 0) {
+    if (error) {
+      pendingRequestsBanner.style.display = 'block';
+      pendingRequestsCount.textContent = '!';
+      pendingRequestsList.innerHTML = `<p style="color: var(--danger); margin: 0;">Unable to load tutor requests: ${escapeHTML(error.message)}</p>`;
+      return;
+    }
+
+    if (!data || data.length === 0) {
       pendingRequestsBanner.style.display = 'none';
+      pendingRequestsList.innerHTML = '';
       return;
     }
 
@@ -1740,16 +1857,17 @@ document.addEventListener('DOMContentLoaded', () => {
     pendingRequestsCount.textContent = data.length;
 
     pendingRequestsList.innerHTML = data.map(req => {
-      const typeLabel = req.request_type === 'cover' ? 'Temporary Cover' : 'New / Primary';
+      const typeLabel = req.request_type === 'cover' ? 'Temporary Cover' : 'Regular Student';
       return `
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; background: #fff; padding: 0.65rem 0.85rem; border-radius: 6px; border: 1px solid #fde68a;">
           <div style="font-size: 0.88rem;">
             <strong>${escapeHTML(req.tutor_name)}</strong> requested <strong>${escapeHTML(req.student_name)}</strong>
             <span class="tag ${req.request_type === 'cover' ? 'tag-makeup' : 'tag-regular'}" style="margin-left: 0.35rem;">${typeLabel}</span>
+            <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.2rem;">Requested ${formatDateLabel(req.created_at.slice(0, 10))}</div>
             ${req.notes ? `<div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">Note: ${escapeHTML(req.notes)}</div>` : ''}
           </div>
           <div style="display: flex; gap: 0.4rem;">
-            <button type="button" class="btn btn-secondary btn-approve-request" data-id="${escapeHTML(req.id)}" data-student="${escapeHTML(req.student_name)}" data-tutor-id="${req.tutor_id}" data-type="${escapeHTML(req.request_type)}" data-notes="${escapeHTML(req.notes || '')}" style="width: auto; padding: 0.3rem 0.7rem; font-size: 0.8rem;">Approve</button>
+            <button type="button" class="btn btn-secondary btn-approve-request" data-id="${escapeHTML(req.id)}" data-student="${escapeHTML(req.student_name)}" style="width: auto; padding: 0.3rem 0.7rem; font-size: 0.8rem;">Approve</button>
             <button type="button" class="btn btn-outline btn-dismiss-request" data-id="${escapeHTML(req.id)}" style="width: auto; padding: 0.3rem 0.7rem; font-size: 0.8rem;">Dismiss</button>
           </div>
         </div>
@@ -1760,11 +1878,10 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.addEventListener('click', async () => {
         const reqId = btn.dataset.id;
         const studentName = btn.dataset.student;
-        const tutorId = Number(btn.dataset.tutorId);
-        const reqType = btn.dataset.type || 'primary';
-        const reqNotes = btn.dataset.notes || null;
 
-        const existingStudent = (studentDirectoryRows || []).find(s => s.name.toLowerCase() === studentName.toLowerCase());
+        const existingStudent = (studentDirectoryRows || []).find(
+          s => s.name.trim().toLowerCase() === studentName.trim().toLowerCase()
+        );
         if (!existingStudent) {
           if (directoryStudentName) directoryStudentName.value = studentName;
           if (directoryGuardianEmail) directoryGuardianEmail.focus();
@@ -1774,32 +1891,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
           btn.disabled = true;
-          if (reqType === 'primary') {
-            await supabase
-              .from('tutor_student_assignments')
-              .update({ active: false, ended_at: new Date().toISOString() })
-              .eq('student_id', existingStudent.id)
-              .eq('assignment_type', 'primary')
-              .eq('active', true);
-          }
+          const { error: reviewError } = await supabase.rpc('review_student_assignment_request', {
+            p_request_id: reqId,
+            p_decision: 'approved'
+          });
+          if (reviewError) throw reviewError;
 
-          const { error: assignErr } = await supabase
-            .from('tutor_student_assignments')
-            .insert([{
-              student_id: existingStudent.id,
-              tutor_id: tutorId,
-              assignment_type: reqType,
-              active: true,
-              notes: reqNotes || 'Approved tutor request'
-            }]);
-          if (assignErr && assignErr.code !== '23505') throw assignErr;
-
-          await supabase
-            .from('student_assignment_requests')
-            .update({ status: 'approved', reviewed_at: new Date().toISOString() })
-            .eq('id', reqId);
-
-          await Promise.all([loadAssignments(), loadAssignmentRequests()]);
+          await Promise.all([loadAssignments(), loadAssignmentRequests(), loadApprovedLessonSlots()]);
         } catch (err) {
           alert(err.message);
         } finally {
@@ -1812,15 +1910,164 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.addEventListener('click', async () => {
         try {
           btn.disabled = true;
-          await supabase
-            .from('student_assignment_requests')
-            .update({ status: 'dismissed', reviewed_at: new Date().toISOString() })
-            .eq('id', btn.dataset.id);
+          const { error: reviewError } = await supabase.rpc('review_student_assignment_request', {
+            p_request_id: btn.dataset.id,
+            p_decision: 'dismissed'
+          });
+          if (reviewError) throw reviewError;
           await loadAssignmentRequests();
         } catch (err) {
           alert(err.message);
         } finally {
           btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  // -------------------------------------------------------------
+  // TUTOR-PROPOSED RECURRING LESSON SCHEDULES
+  // -------------------------------------------------------------
+  const pendingLessonSlotsBanner = document.getElementById('pendingLessonSlotsBanner');
+  const pendingLessonSlotsCount = document.getElementById('pendingLessonSlotsCount');
+  const pendingLessonSlotsList = document.getElementById('pendingLessonSlotsList');
+  const approvedLessonSlotsList = document.getElementById('approvedLessonSlotsList');
+  const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+  function getScheduleDirectoryNames(slot) {
+    const tutor = (existingTutorsList || []).find(item => Number(item.id) === Number(slot.tutor_id));
+    const student = (studentDirectoryRows || []).find(item => item.id === slot.student_id);
+    return {
+      tutorName: tutor?.name || 'Unknown tutor',
+      studentName: student?.name || 'Unknown student'
+    };
+  }
+
+  async function loadLessonSlotRequests() {
+    if (!pendingLessonSlotsBanner || !pendingLessonSlotsList) return;
+    const { data, error } = await supabase
+      .from('tutor_lesson_slots')
+      .select('id, tutor_id, student_id, subject, lesson_category, weekday, effective_from, notes, created_at')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      pendingLessonSlotsBanner.style.display = 'block';
+      pendingLessonSlotsCount.textContent = '!';
+      pendingLessonSlotsList.innerHTML = `<p style="color: var(--danger); margin: 0;">Unable to load schedule requests: ${escapeHTML(error.message)}</p>`;
+      return;
+    }
+
+    if (!data || data.length === 0) {
+      pendingLessonSlotsBanner.style.display = 'none';
+      pendingLessonSlotsList.innerHTML = '';
+      return;
+    }
+
+    pendingLessonSlotsBanner.style.display = 'block';
+    pendingLessonSlotsCount.textContent = data.length;
+    pendingLessonSlotsList.innerHTML = data.map(slot => {
+      const { tutorName, studentName } = getScheduleDirectoryNames(slot);
+      return `
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; background: #fff; padding: 0.65rem 0.85rem; border-radius: 6px; border: 1px solid #bfdbfe;">
+          <div style="font-size: 0.88rem;">
+            <strong>${escapeHTML(tutorName)}</strong> · <strong>${escapeHTML(studentName)}</strong>
+            <div>${escapeHTML(slot.subject)} · ${escapeHTML(slot.lesson_category)} · Every ${weekdayNames[slot.weekday]} from ${formatDateLabel(slot.effective_from)}</div>
+            ${slot.notes ? `<div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">Note: ${escapeHTML(slot.notes)}</div>` : ''}
+          </div>
+          <div style="display: flex; gap: 0.4rem;">
+            <button type="button" class="btn btn-secondary btn-approve-lesson-slot" data-id="${escapeHTML(slot.id)}" style="width: auto; padding: 0.3rem 0.7rem; font-size: 0.8rem;">Approve</button>
+            <button type="button" class="btn btn-outline btn-dismiss-lesson-slot" data-id="${escapeHTML(slot.id)}" style="width: auto; padding: 0.3rem 0.7rem; font-size: 0.8rem;">Dismiss</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    pendingLessonSlotsList.querySelectorAll('.btn-approve-lesson-slot').forEach(button => {
+      button.addEventListener('click', async () => {
+        await reviewLessonSlot(button, 'approved');
+      });
+    });
+    pendingLessonSlotsList.querySelectorAll('.btn-dismiss-lesson-slot').forEach(button => {
+      button.addEventListener('click', async () => {
+        await reviewLessonSlot(button, 'dismissed');
+      });
+    });
+  }
+
+  async function reviewLessonSlot(button, decision) {
+    try {
+      button.disabled = true;
+      const { error } = await supabase.rpc('review_tutor_lesson_slot', {
+        p_slot_id: button.dataset.id,
+        p_decision: decision
+      });
+      if (error) throw error;
+      await Promise.all([loadLessonSlotRequests(), loadApprovedLessonSlots()]);
+    } catch (error) {
+      alert(error.message || `Unable to ${decision} the schedule request.`);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function loadApprovedLessonSlots() {
+    if (!approvedLessonSlotsList) return;
+    const { data, error } = await supabase
+      .from('tutor_lesson_slots')
+      .select('id, tutor_id, student_id, subject, lesson_category, weekday, effective_from, effective_to')
+      .eq('status', 'approved')
+      .order('effective_from', { ascending: false });
+
+    if (error) {
+      approvedLessonSlotsList.innerHTML = `<p style="padding: 0.75rem; color: var(--danger);">Unable to load approved schedules: ${escapeHTML(error.message)}</p>`;
+      return;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const activeSlots = (data || []).filter(slot => !slot.effective_to || slot.effective_to >= today);
+    if (activeSlots.length === 0) {
+      approvedLessonSlotsList.innerHTML = '<p style="padding: 0.75rem; color: var(--text-muted);">No approved recurring lesson slots yet.</p>';
+      return;
+    }
+
+    approvedLessonSlotsList.innerHTML = activeSlots.map(slot => {
+      const { tutorName, studentName } = getScheduleDirectoryNames(slot);
+      return `
+        <div class="tutor-list-item">
+          <div style="display: flex; flex-direction: column; gap: 0.15rem;">
+            <strong>${escapeHTML(studentName)} · ${escapeHTML(slot.subject)}</strong>
+            <span style="font-size: 0.8rem; color: var(--text-muted);">${escapeHTML(tutorName)} · ${escapeHTML(slot.lesson_category)} · Every ${weekdayNames[slot.weekday]} · From ${formatDateLabel(slot.effective_from)}${slot.effective_to ? ` to ${formatDateLabel(slot.effective_to)}` : ''}</span>
+          </div>
+          <button type="button" class="btn btn-outline btn-end-lesson-slot" data-id="${escapeHTML(slot.id)}" data-from="${escapeHTML(slot.effective_from)}" style="width: auto; padding: 0.3rem 0.65rem; font-size: 0.8rem;">End slot</button>
+        </div>
+      `;
+    }).join('');
+
+    approvedLessonSlotsList.querySelectorAll('.btn-end-lesson-slot').forEach(button => {
+      button.addEventListener('click', async () => {
+        const todayDate = new Date().toISOString().slice(0, 10);
+        const startsInFuture = button.dataset.from > todayDate;
+        const confirmation = startsInFuture
+          ? 'Cancel this future lesson schedule? It will remain in history but will not become reportable.'
+          : 'End this recurring lesson after today? Existing reports will remain in history.';
+        if (!confirm(confirmation)) return;
+
+        try {
+          button.disabled = true;
+          const update = startsInFuture
+            ? { status: 'dismissed', reviewed_at: new Date().toISOString() }
+            : { effective_to: todayDate };
+          const { error: updateError } = await supabase
+            .from('tutor_lesson_slots')
+            .update(update)
+            .eq('id', button.dataset.id);
+          if (updateError) throw updateError;
+          await loadApprovedLessonSlots();
+        } catch (error) {
+          alert(error.message || 'Unable to end this recurring lesson.');
+        } finally {
+          button.disabled = false;
         }
       });
     });
@@ -2029,6 +2276,343 @@ document.addEventListener('DOMContentLoaded', () => {
         bulkStudentStatus.textContent = err.message || 'Bulk student import failed.';
       } finally {
         btnImportBulkStudents.disabled = false;
+      }
+    });
+  }
+
+  // -------------------------------------------------------------
+  // BULK CURRENT TUTOR/STUDENT ROSTER IMPORT
+  // -------------------------------------------------------------
+  const bulkRosterFileInput = document.getElementById('bulkRosterFileInput');
+  const bulkRosterAddTutors = document.getElementById('bulkRosterAddTutors');
+  const bulkRosterPreviewContainer = document.getElementById('bulkRosterPreviewContainer');
+  const bulkRosterSummary = document.getElementById('bulkRosterSummary');
+  const bulkRosterPreviewList = document.getElementById('bulkRosterPreviewList');
+  const btnImportBulkRoster = document.getElementById('btnImportBulkRoster');
+  const btnClearBulkRoster = document.getElementById('btnClearBulkRoster');
+  const bulkRosterStatus = document.getElementById('bulkRosterStatus');
+  let parsedRosterRows = [];
+
+  function normalizeRosterName(value) {
+    return String(value || '')
+      .toLowerCase()
+      .trim();
+  }
+
+  function parseRosterSubjects(value) {
+    return [...new Set(String(value || '')
+      .split(/[;,]/)
+      .map(subject => subject.trim())
+      .filter(Boolean)
+      .map(subject => subject.replace(/\s+/g, ' ')))];
+  }
+
+  function parseTutorStudentRoster(rows) {
+    if (!Array.isArray(rows) || rows.length < 2) {
+      throw new Error('The workbook needs a header row and at least one roster row.');
+    }
+
+    const normalizeHeader = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const headerIndexes = new Map(rows[0].map((value, index) => [normalizeHeader(value), index]));
+    const findColumn = (...aliases) => aliases
+      .map(alias => headerIndexes.get(normalizeHeader(alias)))
+      .find(index => index !== undefined);
+    const columns = {
+      tutor: findColumn('Tutor', 'Tutor name'),
+      tutorEmail: findColumn('Tutor email', 'Tutor e-mail'),
+      student: findColumn('Student', 'Student name'),
+      guardianEmail: findColumn('Parent email', 'Guardian email'),
+      subjects: findColumn('Subject(s) this tutor teaches', 'Subjects', 'Subject')
+    };
+    const missingColumns = Object.entries(columns)
+      .filter(([, index]) => index === undefined)
+      .map(([name]) => name);
+    if (missingColumns.length) {
+      throw new Error(`Missing required workbook columns: ${missingColumns.join(', ')}.`);
+    }
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const groups = new Map();
+    const tutorEmailsByName = new Map();
+    const tutorNamesByEmail = new Map();
+    const guardianEmailsByStudent = new Map();
+    const addToSetMap = (map, key, value) => {
+      if (!key || !value) return;
+      if (!map.has(key)) map.set(key, new Set());
+      map.get(key).add(value);
+    };
+    const sourceRows = rows.slice(1).filter(row => Array.isArray(row) && row.some(value => String(value || '').trim()));
+
+    sourceRows.forEach((row, index) => {
+      const lineNumber = index + 2;
+      const read = column => String(row[column] ?? '').trim();
+      const tutorName = read(columns.tutor);
+      const tutorEmail = read(columns.tutorEmail).toLowerCase();
+      const studentName = read(columns.student);
+      const guardianEmail = read(columns.guardianEmail).toLowerCase();
+      const subjects = parseRosterSubjects(read(columns.subjects));
+      const errors = [];
+
+      if (!tutorName) errors.push('Missing tutor name');
+      if (!emailPattern.test(tutorEmail)) errors.push('Invalid tutor email');
+      if (!studentName) errors.push('Missing student name');
+      if (guardianEmail && !emailPattern.test(guardianEmail)) errors.push('Invalid guardian email');
+
+      const tutorNameKey = normalizeRosterName(tutorName);
+      const studentKey = normalizeRosterName(studentName);
+      const emailKey = tutorEmail.trim();
+      if (tutorNameKey && emailKey) {
+        addToSetMap(tutorEmailsByName, tutorNameKey, emailKey);
+        addToSetMap(tutorNamesByEmail, emailKey, tutorNameKey);
+      }
+
+      if (studentKey && guardianEmail) {
+        addToSetMap(guardianEmailsByStudent, studentKey, guardianEmail);
+      }
+
+      const pairKey = `${emailKey}|${studentKey}`;
+      let group = groups.get(pairKey);
+      if (!group) {
+        group = {
+          tutor_name: tutorName,
+          tutor_email: tutorEmail,
+          student_name: studentName,
+          guardian_email: guardianEmail,
+          subjects: [],
+          sourceRows: [],
+          errors: []
+        };
+        groups.set(pairKey, group);
+      } else if (normalizeRosterName(group.tutor_name) !== tutorNameKey
+        || normalizeRosterName(group.student_name) !== studentKey) {
+        group.errors.push('Duplicate tutor/student identity is inconsistent in the workbook');
+      }
+
+      if (guardianEmail && group.guardian_email && group.guardian_email !== guardianEmail) {
+        group.errors.push('Student has conflicting guardian emails in the workbook');
+      } else if (guardianEmail) {
+        group.guardian_email = guardianEmail;
+      }
+      subjects.forEach(subject => {
+        if (!group.subjects.some(existing => existing.toLowerCase() === subject.toLowerCase())) {
+          group.subjects.push(subject);
+        }
+      });
+      group.sourceRows.push(lineNumber);
+      group.errors.push(...errors);
+    });
+
+    if (!tutorDirectoryLoaded || !studentDirectoryLoaded) {
+      throw new Error('Wait for the tutor and student directories to finish loading before previewing the roster.');
+    }
+
+    const existingTutorNames = existingTutorsList || [];
+    const existingStudentNames = studentDirectoryRows || [];
+    return [...groups.values()].map(group => {
+      const errors = [...new Set(group.errors)];
+      const tutorNameKey = normalizeRosterName(group.tutor_name);
+      const studentKey = normalizeRosterName(group.student_name);
+      const workbookTutorEmails = tutorEmailsByName.get(tutorNameKey) || new Set();
+      const workbookTutorNames = tutorNamesByEmail.get(group.tutor_email) || new Set();
+      const workbookGuardianEmails = guardianEmailsByStudent.get(studentKey) || new Set();
+      if (workbookTutorEmails.size > 1) errors.push('Tutor name has conflicting emails in the workbook');
+      if (workbookTutorNames.size > 1) errors.push('Tutor email is used by different names in the workbook');
+      if (workbookGuardianEmails.size > 1) errors.push('Student has conflicting guardian emails in the workbook');
+      if (!group.guardian_email && workbookGuardianEmails.size === 1) {
+        group.guardian_email = [...workbookGuardianEmails][0];
+      }
+
+      const tutorEmailMatches = existingTutorNames.filter(tutor =>
+        String(tutor.email || '').trim().toLowerCase() === group.tutor_email);
+      const tutorNameMatches = existingTutorNames.filter(tutor =>
+        normalizeRosterName(tutor.name) === normalizeRosterName(group.tutor_name));
+      let tutorMatch = null;
+      let tutorAction = '';
+
+      if (tutorEmailMatches.length > 1) {
+        errors.push('Tutor email matches multiple directory records');
+      } else if (tutorEmailMatches.length === 1) {
+        tutorMatch = tutorEmailMatches[0];
+        tutorAction = `Matched tutor by email: ${tutorMatch.name}`;
+      } else if (tutorNameMatches.length > 1) {
+        errors.push('Tutor name matches multiple directory records');
+      } else if (tutorNameMatches.length === 1) {
+        tutorMatch = tutorNameMatches[0];
+        if (tutorMatch.email && tutorMatch.email.trim().toLowerCase() !== group.tutor_email) {
+          errors.push('Tutor name matches, but the directory email is different');
+        } else if (tutorMatch.auth_user_id) {
+          errors.push('Tutor login is already linked; reconcile the email in the directory first');
+        } else {
+          tutorAction = `Matched tutor by name; email will be added`;
+        }
+      } else if (bulkRosterAddTutors?.checked) {
+        tutorAction = 'New tutor will be added';
+      } else {
+        errors.push('Tutor is not in the directory (enable adding missing tutors)');
+      }
+
+      if (tutorMatch && tutorMatch.status === 'inactive') {
+        errors.push('Tutor is inactive');
+      }
+
+      const exactStudentMatches = existingStudentNames.filter(student =>
+        normalizeRosterName(student.name) === studentKey);
+      let studentMatch = null;
+      let studentAction = '';
+      if (exactStudentMatches.length > 1) {
+        errors.push('Student name matches multiple directory records');
+      } else if (exactStudentMatches.length === 1) {
+        studentMatch = exactStudentMatches[0];
+        if (!studentMatch.active) {
+          errors.push('Student is inactive');
+        } else if (studentMatch.guardian_email && group.guardian_email
+          && studentMatch.guardian_email.trim().toLowerCase() !== group.guardian_email) {
+          errors.push('Guardian email differs from the directory; reconcile it before importing');
+        } else if (!studentMatch.guardian_email && !group.guardian_email) {
+          errors.push('No guardian email is available in the workbook or directory');
+        } else {
+          studentAction = 'Existing student';
+        }
+      } else {
+        const similar = findSimilarStudentName(
+          group.student_name,
+          existingStudentNames.map(student => student.name)
+        );
+        if (similar) {
+          errors.push(`Student name is similar to "${similar.match}"; verify before importing`);
+        } else if (!group.guardian_email) {
+          errors.push('New student needs a guardian email');
+        } else {
+          studentAction = 'New student and guardian contact';
+        }
+      }
+
+      group.status = errors.length ? 'blocked' : 'ready';
+      group.reason = errors.length ? [...new Set(errors)].join('; ') : `${tutorAction} · ${studentAction}`;
+      group.tutor_id = tutorMatch?.id || null;
+      group.student_id = studentMatch?.id || null;
+      return group;
+    });
+  }
+
+  function renderBulkRosterPreview() {
+    if (!bulkRosterPreviewContainer) return;
+    const ready = parsedRosterRows.filter(row => row.status === 'ready');
+    const blocked = parsedRosterRows.length - ready.length;
+    const newTutorCount = new Set(ready
+      .filter(row => row.reason.includes('New tutor will be added'))
+      .map(row => row.tutor_email)).size;
+    const newStudentCount = new Set(ready
+      .filter(row => row.reason.includes('New student and guardian contact'))
+      .map(row => normalizeRosterName(row.student_name))).size;
+
+    bulkRosterPreviewContainer.style.display = parsedRosterRows.length ? 'block' : 'none';
+    bulkRosterSummary.textContent =
+      `${ready.length} relationships ready · ${blocked} blocked · ${newTutorCount} new tutors · ${newStudentCount} new students`;
+    btnImportBulkRoster.disabled = ready.length === 0;
+    bulkRosterPreviewList.innerHTML = parsedRosterRows.map(row => `
+      <div class="tutor-list-item">
+        <div style="display: flex; flex-direction: column; gap: 0.1rem; min-width: 0;">
+          <strong>${escapeHTML(row.tutor_name)} → ${escapeHTML(row.student_name)}</strong>
+          <span style="font-size: 0.8rem; color: var(--text-muted);">
+            ${row.subjects.length ? `Subject suggestions: ${escapeHTML(row.subjects.join(', '))}` : 'No subject suggestions'}
+          </span>
+        </div>
+        <span class="${row.status === 'ready' ? 'tag tag-yes' : 'tag tag-duplicate'}" style="margin-left: 0.5rem;">
+          ${escapeHTML(row.reason)}
+        </span>
+      </div>
+    `).join('');
+  }
+
+  if (bulkRosterFileInput) {
+    bulkRosterFileInput.addEventListener('change', async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      bulkRosterStatus.textContent = '';
+      try {
+        const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(firstSheet, {
+          header: 1,
+          raw: false,
+          defval: ''
+        });
+        parsedRosterRows = parseTutorStudentRoster(rows);
+        renderBulkRosterPreview();
+        const blocked = parsedRosterRows.filter(row => row.status === 'blocked').length;
+        bulkRosterStatus.textContent = blocked
+          ? 'Blocked rows need directory or workbook corrections. Ready rows can be imported without overwriting existing guardian contacts.'
+          : 'Review the matches and import when they look correct.';
+      } catch (error) {
+        parsedRosterRows = [];
+        renderBulkRosterPreview();
+        bulkRosterStatus.textContent = error.message || 'Unable to read the roster workbook.';
+      }
+    });
+  }
+
+  if (bulkRosterAddTutors) {
+    bulkRosterAddTutors.addEventListener('change', () => {
+      if (!bulkRosterFileInput?.files?.length) return;
+      bulkRosterFileInput.dispatchEvent(new Event('change'));
+    });
+  }
+
+  if (btnClearBulkRoster) {
+    btnClearBulkRoster.addEventListener('click', () => {
+      if (bulkRosterFileInput) bulkRosterFileInput.value = '';
+      parsedRosterRows = [];
+      bulkRosterStatus.textContent = '';
+      renderBulkRosterPreview();
+    });
+  }
+
+  if (btnImportBulkRoster) {
+    btnImportBulkRoster.addEventListener('click', async () => {
+      const readyRows = parsedRosterRows.filter(row => row.status === 'ready');
+      if (!readyRows.length) return;
+      if (!confirm(`Import ${readyRows.length} active tutor/student relationship(s)? Existing guardian contacts will not be overwritten.`)) {
+        return;
+      }
+
+      const blockedCount = parsedRosterRows.length - readyRows.length;
+      btnImportBulkRoster.disabled = true;
+      bulkRosterStatus.textContent = `Importing ${readyRows.length} relationships atomically...`;
+      try {
+        const { data, error } = await supabase.rpc('import_tutor_student_roster', {
+          p_rows: readyRows.map(row => ({
+            tutor_name: row.tutor_name,
+            tutor_email: row.tutor_email,
+            student_name: row.student_name,
+            guardian_email: row.guardian_email,
+            subjects: row.subjects
+          })),
+          p_add_missing_tutors: bulkRosterAddTutors.checked
+        });
+        if (error) throw error;
+
+        const importedSummary = [
+          `${data.assignments_created} assignments added`,
+          `${data.assignments_updated} existing assignments updated`,
+          `${data.tutors_created} tutors added`,
+          `${data.students_created} students added`,
+          `${data.guardians_created} guardian contacts added`
+        ].join(' · ');
+        if (bulkRosterFileInput) bulkRosterFileInput.value = '';
+        parsedRosterRows = [];
+        renderBulkRosterPreview();
+        bulkRosterStatus.textContent = `Roster import complete: ${importedSummary}.${blockedCount ? ` ${blockedCount} blocked row(s) were not imported; correct them and import again.` : ''}`;
+        await Promise.all([
+          loadTutorsDirectory(),
+          loadStudentsDirectory(),
+          loadAssignments(),
+          loadTutorDropdowns()
+        ]);
+      } catch (error) {
+        bulkRosterStatus.textContent = error.message || 'Roster import failed. No roster rows were imported.';
+      } finally {
+        btnImportBulkRoster.disabled = parsedRosterRows.filter(row => row.status === 'ready').length === 0;
       }
     });
   }

@@ -66,7 +66,6 @@ From the user's screenshots and statements:
 - The Auth Users screen showed no users before the sign-in request. The intended flow uses the form's magic link to create/use an Auth user; do not use the dashboard's “Add user” button for this flow.
 - It is not confirmed whether localhost redirect URLs were saved in the test project's Authentication → URL Configuration.
 - The test student roster and guardian contacts are not confirmed populated. A tutor cannot submit a valid test report until at least one active test student is present.
-- Current local implementation does not yet enforce tutor-specific assignments: its student policy permits every active student to be read by any linked active tutor. Implement assignment history and update both the roster UI and RLS before relying on tutor-specific visibility.
 
 ## Production incident and present state
 
@@ -112,18 +111,13 @@ Do not send real guardian emails during testing. Use test-only addresses and con
 - Edge Function deployment and compatibility/delivery through the existing mail webhook.
 - End-to-end report email delivery.
 
-## Additional product requirements agreed, not yet implemented
+## Product decisions and remaining work
 
-- Bulk import of the maintained student/guardian roster, with preview and validation before saving. Define safe duplicate handling before implementation; do not silently merge similarly named students.
-- Duplicate-report warning for the same student and class date. It should permit a confirmed second class/report rather than block it.
-- Corrections should be auditable and preserve the original report. Decide whether tutors may directly edit their own recent submissions or instead submit a correction request for an admin to apply.
-- Invoice line-by-line detail belongs on the generated invoice page and its printable/downloadable PDF, not in the daily report form. The current invoice page already shows date, student, class type/category, rate, amount, and reasons for extra/unpaid items; assess whether to improve this during user testing.
-- Email delivery status should distinguish guardian delivery from the optional tutor copy. Current implementation tracks parent status and provides admin retry for failures; separate tutor-copy delivery status is not persisted.
-- Tutor roster visibility is agreed: show students with a current assignment to that tutor, including temporary cover explicitly assigned by an admin. Preserve dated assignment history when a student is paused or moves to another tutor; do not delete the student or their reports.
-- Strict payment validation is agreed: an admin-maintained lesson assignment/schedule is authoritative. Each assignment should represent one tutor + student + subject + billing category/rate and include weekly frequency, scheduled weekday(s)/time(s), and effective start/end dates. Separate subjects for one student, and separate weekly lessons of a subject, must be distinguishable.
-- The report form should let the tutor choose only an active assigned lesson, then derive student, subject, category, and rate from it. The actual class date must match a scheduled occurrence to be payable. Submission can happen later, but must not let a tutor make an off-schedule entered date payable.
-- The invoice must be calculated server-side from scheduled occurrences and associated reports, enforce no more than one payable report per scheduled slot, preserve schedule history, and show unfilled/missed slots and any non-payable exceptions clearly. A duplicate report for the same slot should warn and must not create another payable line.
-- Make-ups must link to a specific missed scheduled slot and replace it rather than add payment on top. The exact handling when a make-up crosses invoice months, and when an out-of-schedule lesson is approved, still need policy decisions before implementation.
-- Provide the admin a clear schedule-by-tutor/student/subject view. Bulk import/export is preferred to reduce setup effort for the large roster, with preview, validation, and no silent merges.
-- Do not use the currently implemented invoice calculation for real tutor payments. It checks calendar weekday occurrences but does not enforce each student's/tutor's scheduled subject-specific lesson slots or the maximum allowed sessions per assignment.
+- The tutor-to-student request flow now has an atomic admin approve/dismiss operation. Report inserts are restricted to active tutor/student assignments.
+- Tutors can request recurring weekly lesson slots in the portal; Admin approves or dismisses them. Reports must select an approved slot, and the database checks its student, subject, category, weekday, effective dates, and duplicate occurrence.
+- Payment decisions confirmed: pay at most four occurrences per scheduled weekday per month; a fifth occurrence is unpaid. A make-up replaces a specific missed slot and is invoiced in the month it actually happened; a make-up for a fifth occurrence is unpaid. Group lessons remain deferred.
+- Existing invoice pages still do not list scheduled slots for which no report was submitted. Add an expected-vs-reported schedule checklist before treating the invoice as a complete attendance reconciliation.
+- The timetable folder reviewed had 10 images. They support portal entry of recurring weekday slots (no image upload needed), but they do not establish schedules for the full roster. Lesson times/time zones are not currently stored or validated.
+- The report audit table records who changed a report, the reason, and before/after snapshots. It is not a correction-request workflow. Tutor self-edit is still not wired to a UI; decide whether it should remain disabled/unapplied or be connected later.
+- Parent/tutor email delivery and the test Edge Function/webhook still require separate test-project configuration and user-led testing.
 

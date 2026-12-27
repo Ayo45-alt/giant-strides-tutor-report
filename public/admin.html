@@ -146,6 +146,12 @@
 
             </div>
 
+          <div class="card" id="adminInvoiceCard" style="display: none;">
+            <h3 class="card-title">Schedule-Checked Tutor Invoice</h3>
+            <p id="adminInvoiceStatus" role="status" style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0.75rem;"></p>
+            <div id="adminInvoiceContent"></div>
+          </div>
+
           <!-- Master Payroll Export moved to bottom -->
 
           <!-- Dynamic Report Output Area -->
@@ -240,10 +246,10 @@
           <div class="card no-print" style="margin-top: 1.5rem;">
             <h3 class="card-title" style="margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem; color: var(--primary);">
               <i data-lucide="download" style="color: var(--primary);"></i>
-              Export All Tutors' Data
+              Export Class Report Data
             </h3>
             <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">
-              Download class records and student lesson tallies for <strong>all tutors</strong> at once for monthly payroll calculations.
+              Download class records and student lesson tallies for <strong>all tutors</strong>. This is activity data only; it does not calculate payment or replace schedule-checked tutor invoices.
             </p>
             <div class="filter-bar" style="max-width: 450px;">
               <div class="form-group">
@@ -481,8 +487,14 @@
               </div>
               <div id="pendingRequestsList" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
             </div>
+            <div id="pendingLessonSlotsBanner" style="display: none; margin-bottom: 1.25rem; padding: 1rem; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe;">
+              <div style="font-weight: 700; font-size: 0.92rem; color: #1e40af; margin-bottom: 0.6rem;">
+                Pending Lesson Schedule Requests (<span id="pendingLessonSlotsCount">0</span>)
+              </div>
+              <div id="pendingLessonSlotsList" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+            </div>
             <p style="color: var(--text-muted); margin-bottom: 1.25rem; font-size: 0.9rem;">
-              Tutors only see students currently assigned to them. Assigning a new Primary Tutor automatically archives the previous primary assignment with an end date; Temporary Cover allows another tutor to submit reports alongside or during leave.
+              Tutors only see students currently assigned to them. A student can have multiple regular tutors for different subjects; use End / Pause to stop an old assignment. Temporary Cover marks a short-term cover assignment.
             </p>
             <div class="tutor-mgmt-layout">
               <div>
@@ -505,7 +517,7 @@
                 <div class="form-group">
                   <label for="assignTypeSelect">Assignment Type</label>
                   <select id="assignTypeSelect" required>
-                    <option value="primary" selected>Primary Tutor</option>
+                    <option value="primary" selected>Regular Tutor</option>
                     <option value="cover">Temporary Cover</option>
                   </select>
                 </div>
@@ -513,10 +525,38 @@
                   <label for="assignNotesInput">Note (optional)</label>
                   <input type="text" id="assignNotesInput" placeholder="e.g. Cover for 2 weeks or transfer">
                 </div>
-                <button type="submit" class="btn btn-secondary" id="assignTutorBtn" style="width: auto;">Assign Tutor</button>
+                <button type="submit" class="btn btn-secondary" id="assignTutorBtn" style="width: auto;">Add Assignment</button>
                 <p id="assignmentFormStatus" role="status" style="margin-top: 0.75rem; color: var(--text-muted); font-size: 0.88rem;"></p>
               </form>
             </div>
+            <div style="margin-top: 1.5rem;">
+              <h4 style="font-size: 0.95rem; color: var(--primary); margin-bottom: 0.5rem;">Saved Recurring Lesson Slots</h4>
+              <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.75rem;">Tutors can report only against these approved subject-and-weekday slots. End a slot when that recurring lesson stops.</p>
+              <div id="approvedLessonSlotsList" class="tutor-list-wrapper"></div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top: 1.5rem;">
+            <h3 class="card-title">Import Current Tutor–Student Roster</h3>
+            <p style="color: var(--text-muted); margin-bottom: 1rem; font-size: 0.9rem;">
+              Upload the current Excel/CSV roster. Each listed tutor–student pair becomes an active regular assignment. Subjects are saved as setup suggestions; tutors will confirm them and enter weekdays. Existing guardian contacts are never silently overwritten.
+            </p>
+            <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+              <input type="file" id="bulkRosterFileInput" accept=".xlsx,.xls,.csv,.tsv" style="max-width: 320px; font-size: 0.88rem;">
+              <button type="button" class="btn btn-outline" id="btnClearBulkRoster" style="width: auto; padding: 0.45rem 0.9rem;">Clear</button>
+            </div>
+            <label class="checkbox-container" style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem;">
+              <input type="checkbox" id="bulkRosterAddTutors">
+              <span>Add tutor records from the roster when no existing tutor matches by email or name</span>
+            </label>
+            <div id="bulkRosterPreviewContainer" style="display: none; margin-top: 1rem;">
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem;">
+                <strong id="bulkRosterSummary" style="font-size: 0.9rem;">0 relationships ready</strong>
+                <button type="button" class="btn btn-secondary" id="btnImportBulkRoster" style="width: auto;">Import current roster</button>
+              </div>
+              <div id="bulkRosterPreviewList" class="tutor-list-wrapper" style="max-height: 320px;"></div>
+            </div>
+            <p id="bulkRosterStatus" role="status" style="margin-top: 0.75rem; color: var(--text-muted); font-size: 0.88rem;"></p>
           </div>
 
           <div class="card" style="margin-top: 1.5rem;">

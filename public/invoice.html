@@ -146,7 +146,7 @@
               <div class="table-responsive">
                 <table class="mobile-stack-table">
                   <thead>
-                    <tr><th>Date</th><th>Student</th><th>Class type</th><th>Category</th><th>Rate</th><th>Amount</th></tr>
+                    <tr><th>Date</th><th>Student</th><th>Subject</th><th>Class type</th><th>Category</th><th>Rate</th><th>Amount</th><th>Details</th></tr>
                   </thead>
                   <tbody id="invoicePayableItems"></tbody>
                 </table>
@@ -161,9 +161,22 @@
                 <div class="table-responsive">
                   <table class="mobile-stack-table">
                     <thead>
-                      <tr><th>Date</th><th>Student</th><th>Class type</th><th>Category</th><th>Rate</th><th>Reason</th></tr>
+                      <tr><th>Date</th><th>Student</th><th>Subject</th><th>Class type</th><th>Category</th><th>Rate</th><th>Reason</th></tr>
                     </thead>
                     <tbody id="invoiceExtraItems"></tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section id="invoiceMissedSection" style="display: none; margin-top: 2rem;">
+                <h3>Scheduled lessons with no report</h3>
+                <p style="color: var(--text-muted); margin-bottom: 0.75rem;">These were payable weekday occurrences in the approved schedule, but no class report or make-up has been submitted for them. Amounts are not included in the total.</p>
+                <div class="table-responsive">
+                  <table class="mobile-stack-table">
+                    <thead>
+                      <tr><th>Date</th><th>Student</th><th>Subject</th><th>Class type</th><th>Category</th><th>Rate</th><th>Reason</th></tr>
+                    </thead>
+                    <tbody id="invoiceMissedItems"></tbody>
                   </table>
                 </div>
               </section>
@@ -174,7 +187,7 @@
                 <div class="table-responsive">
                   <table class="mobile-stack-table">
                     <thead>
-                      <tr><th>Date</th><th>Student</th><th>Class type</th><th>Rate</th></tr>
+                      <tr><th>Date</th><th>Student</th><th>Subject</th><th>Class type</th><th>Rate</th></tr>
                     </thead>
                     <tbody id="invoiceDeferredItems"></tbody>
                   </table>
@@ -189,9 +202,63 @@
           <div class="card">
             <h2 class="card-title">My Assigned Students</h2>
             <p style="color: var(--text-muted); margin-bottom: 1.25rem; font-size: 0.9rem;">
-              These are the active students currently assigned to you (including any temporary cover). Only these students appear in your Daily Report dropdown.
+              These are the active students currently assigned to you (including any temporary cover).
             </p>
             <div id="tutorAssignedStudentsList" class="tutor-list-wrapper"></div>
+          </div>
+          <div class="card">
+            <h2 class="card-title">Add a Recurring Lesson Schedule</h2>
+            <p style="color: var(--text-muted); margin-bottom: 1.25rem; font-size: 0.9rem;">
+              Enter each subject once and select its regular weekday or weekdays. The saved schedule is available on the Daily Report form immediately. For a subject taught twice weekly, select both days.
+            </p>
+            <div class="tutor-mgmt-layout">
+              <form id="tutorScheduleRequestForm" style="background: #ffffff; padding: 1.25rem; border-radius: 8px; border: 1px solid var(--border);">
+                <div class="form-group">
+                  <label for="scheduleAssignmentSelect">Assigned student</label>
+                  <select id="scheduleAssignmentSelect" required>
+                    <option value="" disabled selected>Select an assigned student...</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="scheduleSubjectInput">Subject / skill</label>
+                  <input type="text" id="scheduleSubjectInput" maxlength="150" required placeholder="e.g. Mathematics">
+                </div>
+                <div class="form-group">
+                  <label for="scheduleCategorySelect">Lesson category</label>
+                  <select id="scheduleCategorySelect" required>
+                    <option value="Individual">Individual</option>
+                    <option value="GCSE">GCSE</option>
+                    <option value="Group">Group</option>
+                  </select>
+                </div>
+                <fieldset class="form-group" style="border: 0; padding: 0; margin: 0 0 1rem;">
+                  <legend style="font-weight: 600; margin-bottom: 0.5rem;">Regular weekday(s)</legend>
+                  <div style="display: flex; flex-wrap: wrap; gap: 0.65rem;">
+                    <label><input type="checkbox" name="scheduleWeekday" value="1"> Monday</label>
+                    <label><input type="checkbox" name="scheduleWeekday" value="2"> Tuesday</label>
+                    <label><input type="checkbox" name="scheduleWeekday" value="3"> Wednesday</label>
+                    <label><input type="checkbox" name="scheduleWeekday" value="4"> Thursday</label>
+                    <label><input type="checkbox" name="scheduleWeekday" value="5"> Friday</label>
+                    <label><input type="checkbox" name="scheduleWeekday" value="6"> Saturday</label>
+                    <label><input type="checkbox" name="scheduleWeekday" value="0"> Sunday</label>
+                  </div>
+                </fieldset>
+                <div class="form-group">
+                  <label for="scheduleEffectiveFrom">Schedule starts on</label>
+                  <input type="date" id="scheduleEffectiveFrom" required>
+                </div>
+                <div class="form-group">
+                  <label for="scheduleRequestNote">Note (optional)</label>
+                  <input type="text" id="scheduleRequestNote" maxlength="500">
+                </div>
+                <button type="submit" class="btn btn-secondary" id="submitScheduleRequestBtn" style="width: auto;">Save Schedule</button>
+                <p id="scheduleRequestStatus" role="status" style="margin-top: 0.65rem; font-size: 0.85rem; color: var(--text-muted);"></p>
+              </form>
+              <div>
+                <h3 style="font-size: 0.95rem; color: var(--primary); margin-bottom: 0.5rem;">My Lesson Schedules</h3>
+                <div id="tutorLessonSlotsList" class="tutor-list-wrapper" style="max-height: 420px;"></div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -211,7 +278,7 @@
                 <div class="form-group">
                   <label for="reqAssignmentType">Assignment type</label>
                   <select id="reqAssignmentType">
-                    <option value="primary">New / Primary Student</option>
+                    <option value="primary">Regular Student</option>
                     <option value="cover">Temporary Cover</option>
                   </select>
                 </div>
